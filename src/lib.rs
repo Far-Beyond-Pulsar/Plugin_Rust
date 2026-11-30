@@ -27,6 +27,7 @@
 mod discovery;
 mod glancer;
 mod server;
+mod settings;
 
 pub use server::{ID, SPEC};
 
@@ -60,6 +61,12 @@ pub fn build(p: &mut pulsar_plugins::PluginBuilder) {
         bytes: include_bytes!("../icon.png"),
     });
     p.add(LANGUAGE);
+    // How rust-analyzer works for the person, in the Editor Settings window.
+    p.add(pulsar_settings::plugin::PluginEditorSettings {
+        origin: p.origin(),
+        id: "",
+        schema: settings::schema,
+    });
     // The experimental server that can run in rust-analyzer's place.
     p.add(glancer::ALTERNATIVE);
     p.add(pulsar_settings::plugin::SettingsMove {

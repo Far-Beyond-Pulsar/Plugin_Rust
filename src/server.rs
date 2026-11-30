@@ -4,7 +4,7 @@
 //!
 //! * discovery (`discovery.rs`): `PULSAR_RUST_ANALYZER_PATH`, `rustup`,
 //!   `~/.cargo/bin`, the engine deps directory, a GitHub release download;
-//! * its initialization options (clippy on save, proc macros, ...);
+//! * its initialization options, from the person's settings (`settings.rs`);
 //! * `rust-analyzer/serverStatus` (`quiescent` is its "ready" signal) and the
 //!   progress wording for cargo and rustc;
 //! * the quick fixes it ships inside diagnostics;
@@ -21,6 +21,7 @@ use pulsar_language::spec::{
 use serde_json::{json, Value};
 
 use crate::discovery;
+use crate::settings::{self, RustSettings};
 
 /// The spec's id: status, log, settings and diagnostics name it.
 pub const ID: &str = "rust-analyzer";
@@ -83,26 +84,38 @@ fn locate(ctx: &LocateContext) -> Result<ServerCommand, LocateError> {
 }
 
 fn initialization_options(_: &ServerContext) -> Value {
+    options_for(&settings::current())
+}
+
+/// rust-analyzer's options for a person's settings.
+pub(crate) fn options_for(settings: &RustSettings) -> Value {
+    // No features named: each crate's default ones.
+    let features = if settings.all_features {
+        json!("all")
+    } else {
+        json!([])
+    };
+    let hints = settings.inlay_hints;
     json!({
-        "checkOnSave": true,
-        "check": { "command": "clippy" },
+        "checkOnSave": settings.check_on_save,
+        "check": { "command": settings.check_command },
         "cargo": {
-            "buildScripts": { "enable": true },
-            "features": "all"
+            "buildScripts": { "enable": settings.build_scripts },
+            "features": features
         },
-        "procMacro": { "enable": true },
+        "procMacro": { "enable": settings.proc_macros },
         "completion": {
-            "autoimport": { "enable": true },
+            "autoimport": { "enable": settings.auto_import },
             "autoself": { "enable": true },
             "callable": { "snippets": "fill_arguments" },
             "limit": null
         },
         "inlayHints": {
-            "enable": true,
+            "enable": hints,
             "renderColons": true,
-            "typeHints": { "enable": true },
-            "parameterHints": { "enable": true },
-            "chainingHints": { "enable": true }
+            "typeHints": { "enable": hints },
+            "parameterHints": { "enable": hints },
+            "chainingHints": { "enable": hints }
         }
     })
 }
