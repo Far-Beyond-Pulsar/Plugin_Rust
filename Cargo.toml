@@ -12,6 +12,8 @@ plugin_editor_api = { workspace = true, optional = true }
 # The registration types: Language, the server spec.
 pulsar_language = { workspace = true }
 pulsar_plugins = { workspace = true }
+# The machine's disk (the installed language server binary), through the local provider.
+engine_fs = { workspace = true }
 # The settings the group's values were saved under before this plugin took it over.
 pulsar_settings = { workspace = true }
 # The plugin's editor settings.

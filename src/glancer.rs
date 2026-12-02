@@ -213,8 +213,8 @@ fn file_in_tar_gz(bytes: &[u8], name: &str) -> Result<Vec<u8>> {
     Err(anyhow!("the download has no {name}"))
 }
 
-// Real machine: installs the binary into the engine's deps dir, outside any project.
-#[allow(clippy::disallowed_methods)]
+// Real machine: installs the binary into the engine's deps dir, outside any
+// project, so the machine's disk is used through the local provider.
 fn download(ctx: &InstallContext) -> Result<()> {
     let (name, url, digest) = pinned_asset()?;
     ctx.report(&format!("Downloading {name}..."));
@@ -223,15 +223,17 @@ fn download(ctx: &InstallContext) -> Result<()> {
     ctx.report("Unpacking rust-glancer...");
     let executable = file_in_tar_gz(&bytes, executable_name())?;
     let path = installed_path();
+    use engine_fs::FsProvider as _;
+    let disk = engine_fs::LocalFsProvider::new();
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+        disk.create_dir_all(dir)?;
     }
-    std::fs::write(&path, executable)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+    // A binary of an earlier install is replaced; the new one becomes
+    // executable only once it is whole.
+    if disk.exists(&path)? {
+        disk.delete_path(&path)?;
     }
+    disk.create_executable_file(&path, &executable)?;
     if !runs(&path) {
         return Err(anyhow!("the downloaded rust-glancer does not run"));
     }
