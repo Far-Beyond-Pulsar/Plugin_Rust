@@ -20,12 +20,13 @@
 //! disables this plugin has no Rust language: no server for `.rs`, no
 //! diagnostics from it, no footer entry, no settings group.
 //!
-//! It has no class markers and no compiler: Rust here is a *source* language
-//! the editor understands. The game's own crate is Rust by construction, built
-//! by cargo (`core_project_builder`), not a script this plugin compiles.
+//! It has no class markers and no script compiler. A project's `.rs` files are
+//! compiled by cargo into its game: `native.rs` writes the root of the crate
+//! that holds them.
 
 mod discovery;
 mod glancer;
+mod native;
 mod server;
 mod settings;
 
@@ -61,6 +62,8 @@ pub fn build(p: &mut pulsar_plugins::PluginBuilder) {
         bytes: include_bytes!("../icon.png"),
     });
     p.add(LANGUAGE);
+    // A project's `.rs` files are part of its game.
+    p.add(native::NATIVE);
     // How rust-analyzer works for the person, in the Editor Settings window.
     p.add(pulsar_settings::plugin::PluginEditorSettings {
         origin: p.origin(),

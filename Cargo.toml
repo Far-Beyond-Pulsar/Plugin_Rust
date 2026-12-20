@@ -29,6 +29,11 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 
+[dev-dependencies]
+# tests/game_code.rs: the sources in `src/` as the project generator builds them.
+pulsar_project = { workspace = true }
+tempfile = { workspace = true }
+
 [lints]
 workspace = true
 
