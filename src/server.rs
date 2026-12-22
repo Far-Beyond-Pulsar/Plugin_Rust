@@ -48,9 +48,25 @@ pub static SPEC: LanguageServerSpec = LanguageServerSpec {
     max_indexing: Duration::from_secs(20 * 60),
     eager: true,
     commands: COMMANDS,
-    prepare_workspace: None,
+    prepare_workspace: Some(prepare_workspace),
     installer: None,
 };
+
+/// A project's Rust is a crate the engine generates, so until it has been
+/// generated (the first Play) there is nothing for the server to load.
+fn prepare_workspace(context: &ServerContext) -> Result<(), String> {
+    let project = &context.project_root;
+    if !engine_fs::virtual_fs::is_file(&project.join(pulsar_plugins::PROJECT_FILE))
+        || !pulsar_project::has_code(project)
+    {
+        return Ok(());
+    }
+    if let Err(error) = pulsar_project::sync(project) {
+        // The server still starts: it serves whatever crates there are.
+        tracing::warn!("could not generate the project's crates: {error}");
+    }
+    Ok(())
+}
 
 /// The executable if it is there and runs: the configured path (never
 /// replaced by another binary), else what discovery finds. Installs nothing.
@@ -107,7 +123,9 @@ pub(crate) fn options_for(settings: &RustSettings) -> Value {
         "completion": {
             "autoimport": { "enable": settings.auto_import },
             "autoself": { "enable": true },
-            "callable": { "snippets": "fill_arguments" },
+            // Parentheses only: the editor cannot step between argument
+            // placeholders, and signature help shows the parameters.
+            "callable": { "snippets": "add_parentheses" },
             "limit": null
         },
         "inlayHints": {
@@ -174,16 +192,21 @@ fn progress(event: &ProgressEvent) -> Option<ProgressText> {
 }
 
 /// `rust-analyzer/serverStatus`: `quiescent` means every background job is
-/// done, which is exactly its "ready".
+/// done, which is exactly its "ready"; a `health` other than `ok` means
+/// something (usually loading the workspace) failed, so completion is partial.
 fn notification(method: &str, params: &Value) -> Option<ServerSignal> {
     if method != "rust-analyzer/serverStatus" {
         return None;
     }
-    params
-        .get("quiescent")
-        .and_then(Value::as_bool)
-        .filter(|quiescent| *quiescent)
-        .map(|_| ServerSignal::Ready)
+    let ready = params.get("quiescent").and_then(Value::as_bool)?;
+    let health = params.get("health").and_then(Value::as_str);
+    let problem = health.filter(|health| *health != "ok").map(|health| {
+        params
+            .get("message")
+            .and_then(Value::as_str)
+            .map_or_else(|| format!("rust-analyzer reports {health}"), str::to_owned)
+    });
+    Some(ServerSignal::Status { ready, problem })
 }
 
 /// Code actions that arrive inside a diagnostic's `data.fixes`
@@ -387,11 +410,26 @@ mod tests {
     fn quiescent_server_status_is_the_ready_signal() {
         assert_eq!(
             notification("rust-analyzer/serverStatus", &json!({ "quiescent": true })),
-            Some(ServerSignal::Ready)
+            Some(ServerSignal::Status {
+                ready: true,
+                problem: None
+            })
         );
+        // Still working, and a failure it reports: both are passed on.
         assert_eq!(
             notification("rust-analyzer/serverStatus", &json!({ "quiescent": false })),
-            None
+            Some(ServerSignal::Status {
+                ready: false,
+                problem: None
+            })
+        );
+        let failed = json!({ "quiescent": true, "health": "error", "message": "no workspace" });
+        assert_eq!(
+            notification("rust-analyzer/serverStatus", &failed),
+            Some(ServerSignal::Status {
+                ready: true,
+                problem: Some("no workspace".into())
+            })
         );
         assert_eq!(notification("other", &json!({ "quiescent": true })), None);
     }

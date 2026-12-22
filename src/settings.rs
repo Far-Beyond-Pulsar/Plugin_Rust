@@ -179,7 +179,7 @@ mod tests {
                 "completion": {
                     "autoimport": { "enable": true },
                     "autoself": { "enable": true },
-                    "callable": { "snippets": "fill_arguments" },
+                    "callable": { "snippets": "add_parentheses" },
                     "limit": null
                 },
                 "inlayHints": {
