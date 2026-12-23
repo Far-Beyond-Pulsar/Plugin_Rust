@@ -218,7 +218,7 @@ fn file_in_tar_gz(bytes: &[u8], name: &str) -> Result<Vec<u8>> {
 fn download(ctx: &InstallContext) -> Result<()> {
     let (name, url, digest) = pinned_asset()?;
     ctx.report(&format!("Downloading {name}..."));
-    let bytes = pulsar_language::download::fetch(&url).map_err(|error| anyhow!(error))?;
+    let bytes = pulsar_download::fetch(&url).map_err(|error| anyhow!(error))?;
     discovery::verify_sha256(&bytes, digest)?;
     ctx.report("Unpacking rust-glancer...");
     let executable = file_in_tar_gz(&bytes, executable_name())?;

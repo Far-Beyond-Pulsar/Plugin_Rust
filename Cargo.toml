@@ -11,6 +11,8 @@ description = "Rust as a source language (pulsar.rust): one Language registratio
 plugin_editor_api = { workspace = true, optional = true }
 # The registration types: Language, the server spec.
 pulsar_language = { workspace = true }
+# The managed install's download.
+pulsar_download = { workspace = true }
 pulsar_plugins = { workspace = true }
 # The machine's disk (the installed language server binary), through the local provider.
 engine_fs = { workspace = true }

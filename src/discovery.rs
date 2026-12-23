@@ -512,7 +512,7 @@ pub(super) fn download_rust_analyzer_binary() -> Result<PathBuf> {
     let asset_name = release_asset_name()?;
     let (url, digest) = pinned_asset(&asset_name)?;
     tracing::debug!("   Downloading from: {}", url);
-    let bytes = pulsar_language::download::fetch(&url).map_err(|e| anyhow!(e))?;
+    let bytes = pulsar_download::fetch(&url).map_err(|e| anyhow!(e))?;
     verify_sha256(&bytes, digest)?;
     let executable = if asset_name.ends_with(".gz") {
         gunzip(&bytes)?
