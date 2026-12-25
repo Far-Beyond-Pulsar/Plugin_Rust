@@ -71,74 +71,73 @@ fn switch(description: &str, label: &str, page: &str) -> SchemaEntry {
 }
 
 pub(crate) fn schema() -> NamespaceSchema {
-    NamespaceSchema::new("Rust", "How rust-analyzer works for you")
-        .setting(
-            CHECK_ON_SAVE,
-            switch(
-                "Check the project with cargo each time a file is saved. Off, only \
-                 rust-analyzer's own diagnostics show",
-                "Check on Save",
-                "Checks",
-            ),
+    NamespaceSchema::new(
+        "Rust",
+        "How rust-analyzer works for you",
+    )
+    .setting(
+        CHECK_ON_SAVE,
+        switch(
+            "Check the project with cargo each time a file is saved. Off, only rust-analyzer's own diagnostics show",
+            "Check on Save",
+            "Checks",
+        ),
+    )
+    .setting(
+        CHECK_COMMAND,
+        SchemaEntry::new(
+            "What a check runs. Clippy adds its lints and takes longer. Applies when rust-analyzer next starts",
+            "clippy",
         )
-        .setting(
-            CHECK_COMMAND,
-            SchemaEntry::new(
-                "What a check runs. Clippy adds its lints and takes longer. Applies when \
-                 rust-analyzer next starts",
-                "clippy",
-            )
-            .label("Check With")
-            .page("Checks")
-            .field_type(FieldType::Dropdown {
-                options: vec![
-                    DropdownOption::new("cargo clippy", "clippy"),
-                    DropdownOption::new("cargo check", "check"),
-                ],
-            }),
-        )
-        .setting(
-            ALL_FEATURES,
-            switch(
-                "Analyse the crates with every cargo feature on. Off, only their default \
-                 features, which loads faster",
-                "All Cargo Features",
-                "Project",
-            ),
-        )
-        .setting(
-            BUILD_SCRIPTS,
-            switch(
-                "Run build scripts, so the code they generate is understood",
-                "Run Build Scripts",
-                "Project",
-            ),
-        )
-        .setting(
-            PROC_MACROS,
-            switch(
-                "Expand procedural macros. Off uses less memory, and what macros generate \
-                 is unknown",
-                "Procedural Macros",
-                "Project",
-            ),
-        )
-        .setting(
-            INLAY_HINTS,
-            switch(
-                "Show types, parameter names and chain types inside the code",
-                "Inlay Hints",
-                "Editing",
-            ),
-        )
-        .setting(
-            AUTO_IMPORT,
-            switch(
-                "Offer completions of items not yet imported, adding the use",
-                "Complete with Imports",
-                "Editing",
-            ),
-        )
+        .label("Check With")
+        .page("Checks")
+        .field_type(FieldType::Dropdown {
+            options: vec![
+                DropdownOption::new("cargo clippy", "clippy"),
+                DropdownOption::new("cargo check", "check"),
+            ],
+        }),
+    )
+    .setting(
+        ALL_FEATURES,
+        switch(
+            "Analyse the crates with every cargo feature on. Off, only their default features, which loads faster",
+            "All Cargo Features",
+            "Project",
+        ),
+    )
+    .setting(
+        BUILD_SCRIPTS,
+        switch(
+            "Run build scripts, so the code they generate is understood",
+            "Run Build Scripts",
+            "Project",
+        ),
+    )
+    .setting(
+        PROC_MACROS,
+        switch(
+            "Expand procedural macros. Off uses less memory, and what macros generate is unknown",
+            "Procedural Macros",
+            "Project",
+        ),
+    )
+    .setting(
+        INLAY_HINTS,
+        switch(
+            "Show types, parameter names and chain types inside the code",
+            "Inlay Hints",
+            "Editing",
+        ),
+    )
+    .setting(
+        AUTO_IMPORT,
+        switch(
+            "Offer completions of items not yet imported, adding the use",
+            "Complete with Imports",
+            "Editing",
+        ),
+    )
 }
 
 /// The person's settings now (the defaults while the group is not registered).
