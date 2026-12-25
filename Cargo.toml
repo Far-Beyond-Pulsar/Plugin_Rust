@@ -7,6 +7,7 @@ publish = false
 description = "Rust as a source language (pulsar.rust): one Language registration (the .rs extension and rust-analyzer: discovery, initialization options, progress, quick fixes and the Rust-only requests). It has no editor; code editing is the code editor's job."
 
 [dependencies]
+rust-i18n = { workspace = true }
 # The plugin library's editor plugin entry point (feature `dll`).
 plugin_editor_api = { workspace = true, optional = true }
 # The registration types: Language, the server spec.
