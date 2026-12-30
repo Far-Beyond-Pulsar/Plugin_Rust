@@ -14,6 +14,10 @@ plugin_editor_api = { workspace = true, optional = true }
 pulsar_language = { workspace = true }
 # The managed install's download.
 pulsar_download = { workspace = true }
+# The toolchain check Build and Play ask for, and running its tools.
+pulsar_platforms = { workspace = true }
+smol = { workspace = true }
+toml = { workspace = true }
 pulsar_plugins = { workspace = true }
 # The machine's disk (the installed language server binary), through the local provider.
 engine_fs = { workspace = true }
