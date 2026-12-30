@@ -32,6 +32,7 @@ mod glancer;
 mod native;
 mod server;
 mod settings;
+mod toolchain;
 
 pub use server::{ID, SPEC};
 
@@ -74,6 +75,13 @@ pub fn build(p: &mut pulsar_plugins::PluginBuilder) {
         origin: p.origin(),
         id: "",
         schema: settings::schema,
+    });
+    // What a build needs of Rust, checked before Build and Play.
+    p.add(pulsar_platforms::ToolchainCheck {
+        origin: p.origin(),
+        id: "rust",
+        label: "Rust toolchain",
+        requirements: toolchain::requirements,
     });
     // The experimental server that can run in rust-analyzer's place.
     p.add(glancer::ALTERNATIVE);
