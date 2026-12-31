@@ -51,7 +51,7 @@ fn a_rust_class_in_src_compiles_into_the_game() {
         .unwrap()
         .replace("\r\n", "\n");
     let sources = tutorial_sources(&tutorial);
-    assert_eq!(sources.len(), 3, "the tutorial's files");
+    assert_eq!(sources.len(), 4, "the tutorial's files");
     for (file, code) in sources {
         write(&project.join(file), &code);
     }
