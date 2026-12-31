@@ -122,6 +122,21 @@ fn lists(listed: &str, channel: &str) -> bool {
     })
 }
 
+/// Cargo to run: the one on the PATH, else rustup's, which an editor launched
+/// outside a shell may not have there.
+pub(crate) fn cargo() -> PathBuf {
+    let file = format!("cargo{}", std::env::consts::EXE_SUFFIX);
+    let disk = engine_fs::LocalFsProvider::new();
+    if on_path("cargo").is_some() {
+        return "cargo".into();
+    }
+    crate::discovery::absolute_rust_analyzer_candidates()
+        .into_iter()
+        .map(|path| path.with_file_name(&file))
+        .find(|candidate| disk.exists(candidate).unwrap_or(false))
+        .unwrap_or_else(|| "cargo".into())
+}
+
 fn on_path(program: &str) -> Option<PathBuf> {
     let file = format!("{program}{}", std::env::consts::EXE_SUFFIX);
     let path = std::env::var_os("PATH").unwrap_or_default();
