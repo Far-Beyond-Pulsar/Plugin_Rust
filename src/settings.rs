@@ -251,30 +251,30 @@ mod tests {
         let mut expected = options(&settings);
         expected["check"]["features"] = json!([]);
         assert_eq!(options_for(&settings, &game(&[]), None), expected);
+
+        // Not over the ones the person named for the project.
+        let features = |overlay: serde_json::Value| {
+            options_for(&settings, &game(&[]), Some(&overlay))["check"]["features"].clone()
+        };
+        let named = json!({ "cargo": { "features": ["demo"] } });
+        assert_eq!(features(named), json!(["demo"]));
+        assert_eq!(
+            features(json!({ "cargo": { "features": "all" } })),
+            json!([])
+        );
     }
 
     #[test]
-    fn a_game_s_check_leaves_out_the_crates_only_the_editor_has() {
-        let settings = RustSettings {
-            check_command: "check",
-            ..RustSettings::default()
-        };
-        let command = |overlay: Option<&serde_json::Value>| {
-            let options = options_for(&settings, &game(&["a_editor", "b_editor"]), overlay);
-            let words = options["check"]["overrideCommand"].as_array().unwrap();
-            // Which cargo depends on the machine.
-            let words: Vec<_> = words[1..].iter().filter_map(|w| w.as_str()).collect();
-            words.join(" ")
-        };
-        let from = |subcommand: &str| {
-            format!(
-                "{subcommand} --workspace --exclude a_editor --exclude b_editor --all-targets \
-                 --keep-going --message-format=json"
-            )
-        };
-        assert_eq!(command(None), from("check"));
-        // rust-analyzer reads neither beside a whole command.
-        let overlay = json!({ "check": { "command": "clippy", "extraArgs": ["--", "-Wfoo"] } });
-        assert_eq!(command(Some(&overlay)), from("clippy") + " -- -Wfoo");
+    fn a_game_s_check_leaves_out_the_crates_that_need_the_editor() {
+        let settings = RustSettings::default();
+        let options = options_for(&settings, &game(&["a_editor", "b_editor"]), None);
+        assert_eq!(
+            options["check"],
+            json!({
+                "command": "clippy",
+                "features": [],
+                "extraArgs": ["--all", "--exclude", "a_editor", "--exclude", "b_editor"]
+            })
+        );
     }
 }

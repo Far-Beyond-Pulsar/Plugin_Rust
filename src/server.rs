@@ -22,8 +22,8 @@ use pulsar_language::spec::{
 use pulsar_project::local_plugins::{self, TrustStore};
 use serde_json::{json, Value};
 
+use crate::discovery;
 use crate::settings::{self, RustSettings};
-use crate::{discovery, toolchain};
 
 /// The spec's id: status, log, settings and diagnostics name it.
 pub const ID: &str = "rust-analyzer";
@@ -107,8 +107,8 @@ pub(crate) enum CheckScope {
     /// The whole workspace, with the features the person's settings say.
     Workspace,
     /// What the project's game is made of: default features, and not the crates
-    /// only a plugin's editor feature uses. Those need crates of the editor,
-    /// which a game's workspace has only as stand-ins that do not compile.
+    /// of plugins that need the editor, which a game's workspace has only
+    /// stand-ins for that do not compile.
     Game { leave_out: BTreeSet<String> },
 }
 
@@ -120,7 +120,7 @@ impl CheckScope {
             return Self::Workspace;
         }
         Self::Game {
-            leave_out: local_plugins::editor_only_crates(project, trust),
+            leave_out: local_plugins::left_out_of_workspace_builds(project, trust),
         }
     }
 }
@@ -139,35 +139,21 @@ fn check_options(settings: &RustSettings, scope: &CheckScope, overlay: Option<&V
     let CheckScope::Game { leave_out } = scope else {
         return check;
     };
-    check["features"] = json!([]);
-    if leave_out.is_empty() {
-        return check;
+    // `check.features` would hide features the person named for the project.
+    let named = overlay
+        .and_then(|overlay| overlay.pointer("/cargo/features"))
+        .filter(|features| features.is_array());
+    check["features"] = named.cloned().unwrap_or_else(|| json!([]));
+    if !leave_out.is_empty() {
+        // After a save in a test or a binary, rust-analyzer checks `-p` that
+        // package, and cargo takes `--exclude` only with the whole workspace.
+        // `--all` is the same as `--workspace`, which may not be there twice.
+        let mut args = vec!["--all"];
+        for package in leave_out {
+            args.extend(["--exclude", package]);
+        }
+        check["extraArgs"] = json!(args);
     }
-    // The whole command, not `extraArgs`: rust-analyzer checks one package after
-    // a save in a test or a binary, and cargo refuses `--exclude` there. It then
-    // reads no other `check` option, so the overlay's are taken over here.
-    let set = |key: &str| overlay.and_then(|overlay| overlay.get("check")?.get(key));
-    let subcommand = set("command")
-        .and_then(Value::as_str)
-        .unwrap_or(settings.check_command);
-    let mut command = vec![
-        toolchain::cargo().to_string_lossy().into_owned(),
-        subcommand.to_owned(),
-        "--workspace".to_owned(),
-    ];
-    for package in leave_out {
-        command.extend(["--exclude".to_owned(), package.clone()]);
-    }
-    command.extend(["--all-targets", "--keep-going", "--message-format=json"].map(str::to_owned));
-    let extra = set("extraArgs").and_then(Value::as_array);
-    command.extend(
-        extra
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(str::to_owned),
-    );
-    check["overrideCommand"] = json!(command);
     check
 }
 
@@ -568,6 +554,10 @@ mod tests {
         assert_eq!(CheckScope::of(&ctx, &trust), CheckScope::Workspace);
 
         write(&project.join(".pulsar/build/generated.json"), "{}");
+        write(
+            &project.join(".pulsar/build/game/Cargo.toml"),
+            "[dependencies]\nspinner_plugin = { path = \"../../../extensions/spinner\" }\n",
+        );
         let leaves_out = |packages: &[&str]| CheckScope::Game {
             leave_out: packages.iter().map(|name| (*name).to_owned()).collect(),
         };
