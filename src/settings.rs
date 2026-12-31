@@ -150,7 +150,7 @@ pub(crate) fn current() -> RustSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::server::options_for;
+    use crate::server::{options_for, CheckScope};
     use pulsar_config::{ConfigManager, OwnerHandle};
     use serde_json::json;
 
@@ -158,6 +158,10 @@ mod tests {
         let config = ConfigManager::new();
         let handle = config.register("editor", "rust", schema()).unwrap();
         (config, handle)
+    }
+
+    fn options(settings: &RustSettings) -> serde_json::Value {
+        options_for(settings, &CheckScope::Workspace, None)
     }
 
     fn read(handle: &OwnerHandle) -> RustSettings {
@@ -169,7 +173,7 @@ mod tests {
         let (_config, handle) = registered();
         assert_eq!(read(&handle), RustSettings::default());
         assert_eq!(
-            options_for(&RustSettings::default()),
+            options(&RustSettings::default()),
             json!({
                 "checkOnSave": true,
                 "check": { "command": "clippy" },
@@ -194,7 +198,7 @@ mod tests {
 
     #[test]
     fn every_setting_changes_the_options_rust_analyzer_is_given() {
-        let defaults = options_for(&RustSettings::default());
+        let defaults = options(&RustSettings::default());
         let cases: &[(&str, &str, ConfigValue, serde_json::Value)] = &[
             (CHECK_ON_SAVE, "/checkOnSave", false.into(), json!(false)),
             (
@@ -228,9 +232,49 @@ mod tests {
         for (key, pointer, value, expected) in cases {
             let (_config, handle) = registered();
             handle.set(key, value.clone()).unwrap();
-            let options = options_for(&read(&handle));
+            let options = options(&read(&handle));
             assert_eq!(options.pointer(pointer), Some(expected), "{key}");
             assert_ne!(options, defaults, "{key}");
         }
+    }
+
+    fn game(leave_out: &[&str]) -> CheckScope {
+        CheckScope::Game {
+            leave_out: leave_out.iter().map(|name| (*name).to_owned()).collect(),
+        }
+    }
+
+    /// The check alone: the analysis keeps the features the person chose.
+    #[test]
+    fn a_game_is_checked_with_default_features() {
+        let settings = RustSettings::default();
+        let mut expected = options(&settings);
+        expected["check"]["features"] = json!([]);
+        assert_eq!(options_for(&settings, &game(&[]), None), expected);
+
+        // Not over the ones the person named for the project.
+        let features = |overlay: serde_json::Value| {
+            options_for(&settings, &game(&[]), Some(&overlay))["check"]["features"].clone()
+        };
+        let named = json!({ "cargo": { "features": ["demo"] } });
+        assert_eq!(features(named), json!(["demo"]));
+        assert_eq!(
+            features(json!({ "cargo": { "features": "all" } })),
+            json!([])
+        );
+    }
+
+    #[test]
+    fn a_game_s_check_leaves_out_the_crates_that_need_the_editor() {
+        let settings = RustSettings::default();
+        let options = options_for(&settings, &game(&["a_editor", "b_editor"]), None);
+        assert_eq!(
+            options["check"],
+            json!({
+                "command": "clippy",
+                "features": [],
+                "extraArgs": ["--all", "--exclude", "a_editor", "--exclude", "b_editor"]
+            })
+        );
     }
 }

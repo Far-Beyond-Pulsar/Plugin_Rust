@@ -10,6 +10,7 @@
 //! * the quick fixes it ships inside diagnostics;
 //! * the requests only it understands (`ServerCommandSpec`).
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use pulsar_language::lsp_edits::{edits_in_workspace_edit, uri_to_path};
@@ -18,6 +19,7 @@ use pulsar_language::spec::{
     ProgressEvent, ProgressKind, ProgressText, QuickFix, QuickFixEdit, ReadinessRule, RootStrategy,
     ServerCommand, ServerCommandSpec, ServerContext, ServerHooks, ServerSignal,
 };
+use pulsar_project::local_plugins::{self, TrustStore};
 use serde_json::{json, Value};
 
 use crate::discovery;
@@ -99,12 +101,69 @@ fn locate(ctx: &LocateContext) -> Result<ServerCommand, LocateError> {
     ))
 }
 
-fn initialization_options(_: &ServerContext) -> Value {
-    options_for(&settings::current())
+/// What a check compiles.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum CheckScope {
+    /// The whole workspace, with the features the person's settings say.
+    Workspace,
+    /// What the project's game is made of: default features, and not the crates
+    /// of plugins that need the editor, which a game's workspace has only
+    /// stand-ins for that do not compile.
+    Game { leave_out: BTreeSet<String> },
 }
 
-/// rust-analyzer's options for a person's settings.
-pub(crate) fn options_for(settings: &RustSettings) -> Value {
+impl CheckScope {
+    fn of(context: &ServerContext, trust: &TrustStore) -> Self {
+        let project = &context.project_root;
+        let generated = project.join(pulsar_project::paths::GENERATION_RECORD);
+        if context.root != *project || !engine_fs::virtual_fs::is_file(&generated) {
+            return Self::Workspace;
+        }
+        Self::Game {
+            leave_out: local_plugins::left_out_of_workspace_builds(project, trust),
+        }
+    }
+}
+
+fn initialization_options(context: &ServerContext) -> Value {
+    options_for(
+        &settings::current(),
+        &CheckScope::of(context, &TrustStore::user()),
+        context.settings.initialization_options.as_ref(),
+    )
+}
+
+/// rust-analyzer's `check` options.
+fn check_options(settings: &RustSettings, scope: &CheckScope, overlay: Option<&Value>) -> Value {
+    let mut check = json!({ "command": settings.check_command });
+    let CheckScope::Game { leave_out } = scope else {
+        return check;
+    };
+    // `check.features` would hide features the person named for the project.
+    let named = overlay
+        .and_then(|overlay| overlay.pointer("/cargo/features"))
+        .filter(|features| features.is_array());
+    check["features"] = named.cloned().unwrap_or_else(|| json!([]));
+    if !leave_out.is_empty() {
+        // After a save in a test or a binary, rust-analyzer checks `-p` that
+        // package, and cargo takes `--exclude` only with the whole workspace.
+        // `--all` is the same as `--workspace`, which may not be there twice.
+        let mut args = vec!["--all"];
+        for package in leave_out {
+            args.extend(["--exclude", package]);
+        }
+        check["extraArgs"] = json!(args);
+    }
+    check
+}
+
+/// rust-analyzer's options for a person's settings. `overlay` is what they set
+/// for this server, which is merged over the result.
+pub(crate) fn options_for(
+    settings: &RustSettings,
+    scope: &CheckScope,
+    overlay: Option<&Value>,
+) -> Value {
     // No features named: each crate's default ones.
     let features = if settings.all_features {
         json!("all")
@@ -114,7 +173,7 @@ pub(crate) fn options_for(settings: &RustSettings) -> Value {
     let hints = settings.inlay_hints;
     json!({
         "checkOnSave": settings.check_on_save,
-        "check": { "command": settings.check_command },
+        "check": check_options(settings, scope, overlay),
         "cargo": {
             "buildScripts": { "enable": settings.build_scripts },
             "features": features
@@ -455,6 +514,64 @@ mod tests {
             options["procMacro"]["enable"], true,
             "the rest is untouched"
         );
+    }
+
+    fn write(path: &std::path::Path, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    /// A plugin of the project in `extensions/`, with its editor tools in a
+    /// crate of their own.
+    fn plugin_with_editor_tools(project: &std::path::Path) {
+        let dir = project.join("extensions/spinner");
+        write(
+            &dir.join("pulsar-plugin.toml"),
+            "id = \"game.spinner\"\nname = \"Spinner\"\nroot = \"spinner_plugin\"\n",
+        );
+        write(
+            &dir.join("Cargo.toml"),
+            "[package]\nname = \"spinner_plugin\"\nversion = \"0.1.0\"\n\n[dependencies]\n\
+             spinner_editor = { path = \"editor\", optional = true }\n\n\
+             [features]\neditor = [\"dep:spinner_editor\"]\n",
+        );
+        write(
+            &dir.join("editor/Cargo.toml"),
+            "[package]\nname = \"spinner_editor\"\nversion = \"0.1.0\"\n",
+        );
+    }
+
+    #[test]
+    fn only_a_generated_game_is_checked_as_a_game() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("game");
+        let trust = TrustStore::at(temp.path().join("trust.json"));
+        let mut ctx = context();
+        ctx.root = project.clone();
+        ctx.project_root = project.clone();
+        write(&project.join("Pulsar.toml"), "[project]\nname = \"Game\"\n");
+        plugin_with_editor_tools(&project);
+        assert_eq!(CheckScope::of(&ctx, &trust), CheckScope::Workspace);
+
+        write(&project.join(".pulsar/build/generated.json"), "{}");
+        write(
+            &project.join(".pulsar/build/game/Cargo.toml"),
+            "[dependencies]\nspinner_plugin = { path = \"../../../extensions/spinner\" }\n",
+        );
+        let leaves_out = |packages: &[&str]| CheckScope::Game {
+            leave_out: packages.iter().map(|name| (*name).to_owned()).collect(),
+        };
+        // Not allowed, so the game's workspace does not have the plugin.
+        assert_eq!(CheckScope::of(&ctx, &trust), leaves_out(&[]));
+        trust.allow(&project).unwrap();
+        assert_eq!(
+            CheckScope::of(&ctx, &trust),
+            leaves_out(&["spinner_editor"])
+        );
+
+        // Another workspace, which holds the project.
+        ctx.root = temp.path().to_path_buf();
+        assert_eq!(CheckScope::of(&ctx, &trust), CheckScope::Workspace);
     }
 
     #[test]
