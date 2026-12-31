@@ -29,10 +29,10 @@ anyhow = { workspace = true }
 # The release download is verified against the sha256 pinned in discovery.rs,
 # then gunzipped (or, on Windows, unzipped in process).
 sha2 = { workspace = true }
-flate2 = "1"
+flate2 = { workspace = true }
 # rust-glancer's release is a .tar.gz on every platform.
-tar = "0.4"
-zip = { version = "9", default-features = false, features = ["deflate"] }
+tar = { workspace = true }
+zip = { workspace = true, features = ["deflate"] }
 serde_json = { workspace = true }
 # The crates the server loads are generated from the project's sources.
 pulsar_project = { workspace = true }
