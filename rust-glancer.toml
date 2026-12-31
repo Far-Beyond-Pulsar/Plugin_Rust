@@ -1,0 +1,11 @@
+name = "rust-glancer"
+label = "rust-glancer (experimental)"
+description = "uses less memory than rust-analyzer, but has no proc macro support and does not run build scripts. Needs the rust-src component."
+program = "rust-glancer"
+args = ["lsp"]
+root_markers = ["Cargo.toml"]
+
+[initialization_options]
+cfg = { test = true, atoms = [] }
+diagnostics = { onStartup = true, onSave = true, command = "clippy" }
+cargo = { allFeatures = true }
