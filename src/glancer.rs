@@ -1,78 +1,38 @@
-//! The experimental rust-glancer spec (<https://rust-glancer.github.io>): a
-//! lighter Rust language server that can run in place of rust-analyzer, chosen
-//! in the Server dropdown of the Rust language server settings.
-//!
-//! * discovery: its configured executable path, else
-//!   `PULSAR_RUST_GLANCER_PATH`, `PATH`, `~/.cargo/bin` or the engine deps
-//!   directory;
-//! * the install is offered, never run unasked: a pinned release, verified
-//!   against the sha256 pinned here;
-//! * it is started as `rust-glancer lsp` and configured by its initialization
-//!   options only (it never asks `workspace/configuration`);
-//! * it indexes a workspace when the first file of it is opened, so it is
-//!   ready once it answers `initialize`; indexing shows as ordinary progress.
-//!
-//! It does not run proc macros or build scripts and has none of
-//! rust-analyzer's own requests. It also needs the `rust-src` component.
+//! The experimental rust-glancer server (<https://rust-glancer.github.io>): a
+//! lighter Rust language server that runs in rust-analyzer's place, described
+//! by `rust-glancer.toml`. It needs the `rust-src` component.
 
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 use anyhow::{anyhow, Result};
-use pulsar_language::spec::{
-    InstallContext, LanguageServerSpec, LocateContext, LocateError, ReadinessRule, RootStrategy,
-    ServerCommand, ServerContext, ServerHooks, ServerInstaller,
-};
+use pulsar_language::spec::{InstallContext, LanguageServerSpec, LocateError, ServerInstaller};
 use pulsar_language::ServerAlternative;
-use serde_json::{json, Value};
 
 use crate::discovery;
 
-pub const ALTERNATIVE: ServerAlternative = ServerAlternative {
-    origin: pulsar_plugins::origin!(),
-    name: "rust-glancer",
-    label: "rust-glancer (experimental)",
-    description: "uses less memory than rust-analyzer, but has no proc macro support and \
-                  does not run build scripts. Needs the rust-src component.",
-    spec: &SPEC,
-};
-
-pub static SPEC: LanguageServerSpec = LanguageServerSpec {
-    // The id of the server it replaces: one settings group, one status.
-    id: crate::server::ID,
-    display_name: "rust-glancer",
-    find,
-    locate,
-    roots: RootStrategy::OutermostMarker(&["Cargo.toml"]),
-    initialization_options,
-    configuration: |_, _| Value::Null,
-    client_capabilities: || Value::Null,
-    hooks: ServerHooks::DEFAULT,
-    readiness: ReadinessRule::Immediate,
-    max_indexing: Duration::from_secs(20 * 60),
-    eager: true,
-    commands: &[],
-    prepare_workspace: None,
-    installer: Some(&INSTALLER),
-};
+pub fn alternative() -> ServerAlternative {
+    let file = pulsar_language::server_file!("../rust-glancer.toml");
+    ServerAlternative {
+        origin: pulsar_plugins::origin!(),
+        name: file.name,
+        label: file.label,
+        description: file.description,
+        spec: Box::leak(Box::new(LanguageServerSpec {
+            id: crate::server::ID,
+            eager: true,
+            installer: Some(&INSTALLER),
+            ..file.spec
+        })),
+    }
+}
 
 static INSTALLER: ServerInstaller = ServerInstaller {
     label: "Install rust-glancer",
     describe,
     install,
 };
-
-/// Diagnostics are off unless asked for: on, with clippy, as rust-analyzer is
-/// set up.
-fn initialization_options(_: &ServerContext) -> Value {
-    json!({
-        "cfg": { "test": true, "atoms": [] },
-        "diagnostics": { "onStartup": true, "onSave": true, "command": "clippy" },
-        "cargo": { "allFeatures": true }
-    })
-}
 
 fn executable_name() -> &'static str {
     if cfg!(windows) {
@@ -92,43 +52,6 @@ fn runs(path: &Path) -> bool {
         .arg("--version")
         .output()
         .is_ok_and(|output| output.status.success())
-}
-
-fn candidates() -> Vec<PathBuf> {
-    let mut candidates = Vec::new();
-    candidates.extend(std::env::var_os("PULSAR_RUST_GLANCER_PATH").map(PathBuf::from));
-    candidates.push(PathBuf::from(executable_name()));
-    // `~/.cargo/bin`, which an editor launched outside a shell may not have on
-    // its PATH.
-    candidates.extend(
-        discovery::absolute_rust_analyzer_candidates()
-            .into_iter()
-            .map(|path| path.with_file_name(executable_name())),
-    );
-    candidates.push(installed_path());
-    candidates
-}
-
-fn find(ctx: &LocateContext) -> Option<ServerCommand> {
-    // A configured path is used or reported missing, never replaced.
-    let candidates = match &ctx.configured_path {
-        Some(path) => vec![path.clone()],
-        None => candidates(),
-    };
-    candidates
-        .into_iter()
-        .find(|path| runs(path))
-        .map(|path| ServerCommand::new(path).arg("lsp"))
-}
-
-fn locate(ctx: &LocateContext) -> Result<ServerCommand, LocateError> {
-    ctx.report("Looking for rust-glancer...");
-    find(ctx).ok_or_else(|| {
-        LocateError::missing(
-            "rust-glancer was not found. Install it, put it on PATH or set \
-             PULSAR_RUST_GLANCER_PATH, or choose another server in the settings.",
-        )
-    })
 }
 
 /// The release the managed install downloads. Bump it with the digests
@@ -249,21 +172,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn it_replaces_rust_analyzer_under_the_same_id() {
-        assert_eq!(ALTERNATIVE.spec.id, crate::server::ID);
-        assert_eq!(ALTERNATIVE.origin, crate::LANGUAGE.origin);
-        assert_eq!(SPEC.readiness, ReadinessRule::Immediate);
-    }
-
-    #[test]
-    fn diagnostics_are_switched_on() {
-        let options = initialization_options(&ServerContext {
-            root: PathBuf::from("/p"),
-            project_root: PathBuf::from("/p"),
-            settings: Default::default(),
-        });
-        assert_eq!(options["diagnostics"]["onSave"], true);
-        assert_eq!(options["diagnostics"]["command"], "clippy");
+    fn it_loads_the_toml_and_keeps_rust_analyzers_id() {
+        assert_eq!(alternative().spec.id, crate::server::ID);
     }
 
     #[test]
