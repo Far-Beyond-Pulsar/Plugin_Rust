@@ -16,7 +16,7 @@ use rust_plugin as _;
 
 /// The classes a user learns from. Each Rust block of the tutorial that opens
 /// with `// src/<file>` is that file of the project checked here.
-const TUTORIAL: &str = "docs/rust-game-code.md";
+const TUTORIAL: &str = "docs/public/docs/guides/rust-game-code.md";
 
 fn tutorial_sources(markdown: &str) -> Vec<(String, String)> {
     markdown
