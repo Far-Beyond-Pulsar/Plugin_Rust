@@ -220,7 +220,7 @@ fn fixes_in_data(raw: &Value) -> Vec<QuickFix> {
         .filter_map(|fix| {
             let title = fix.get("title")?.as_str()?.to_string();
             let edits = edits_in_workspace_edit(fix.get("edit")?);
-            (!edits.is_empty()).then(|| QuickFix { title, edits })
+            (!edits.is_empty()).then_some(QuickFix { title, edits })
         })
         .collect()
 }

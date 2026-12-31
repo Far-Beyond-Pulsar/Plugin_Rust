@@ -10,7 +10,7 @@ use std::process::Command;
 /// Validate that a path is a safe location for a rust-analyzer binary.
 /// Returns true if the path is in a trusted directory or has an expected filename.
 // Real machine: locates and installs the rust-analyzer binary (PATH, ~/.cargo/bin, the engine's deps dir), outside any project.
-#[allow(clippy::disallowed_methods)]
+#[expect(clippy::disallowed_methods)]
 pub(super) fn is_safe_analyzer_path(path: &PathBuf) -> bool {
     // Must be a file, not a directory.
     if !path.is_file() {
@@ -38,7 +38,7 @@ pub(super) fn is_safe_analyzer_path(path: &PathBuf) -> bool {
         // Resolve the full path via PATH lookup and check against PATH entries.
         if let Ok(paths) = std::env::var("PATH") {
             for p in std::env::split_paths(&paths) {
-                let canonical = std::fs::canonicalize(&path).ok();
+                let canonical = std::fs::canonicalize(path).ok();
                 let p_canonical = std::fs::canonicalize(p.join(file_name)).ok();
                 if canonical.is_some() && canonical == p_canonical {
                     return true;
@@ -499,7 +499,7 @@ pub(super) fn unzip_executable(bytes: &[u8]) -> Result<Vec<u8>> {
 /// deps directory, in process, verified against the sha256 pinned for the
 /// asset before it is unpacked or run.
 // Real machine: locates and installs the rust-analyzer binary (PATH, ~/.cargo/bin, the engine's deps dir), outside any project.
-#[allow(clippy::disallowed_methods)]
+#[expect(clippy::disallowed_methods)]
 pub(super) fn download_rust_analyzer_binary() -> Result<PathBuf> {
     tracing::debug!("   Downloading rust-analyzer to engine deps directory...");
 
