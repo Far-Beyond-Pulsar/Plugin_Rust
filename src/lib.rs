@@ -111,6 +111,7 @@ pub(crate) mod test_settings {
             let cfg: &'static ConfigManager = Box::leak(Box::new(ConfigManager::new()));
             pulsar_settings::register_all_settings(cfg);
             pulsar_settings::plugin::sync(cfg);
+            pulsar_settings::plugin::sync_editor(cfg);
             cfg
         });
         (guard, cfg)
