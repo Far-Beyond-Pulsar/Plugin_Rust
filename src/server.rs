@@ -313,7 +313,7 @@ const COMMANDS: &[ServerCommandSpec] = &[
     ServerCommandSpec {
         id: "open-cargo-toml",
         label: "Open Cargo.toml",
-        method: "rust-analyzer/openCargoToml",
+        method: "experimental/openCargoToml",
         needs_position: false,
         needs_document: true,
         params: document_params,
@@ -372,6 +372,23 @@ mod tests {
             message,
             percentage: pct,
         }
+    }
+
+    /// The names rust-analyzer answers to (its `lsp::ext`): three of the four
+    /// are under `experimental/` or `rust-analyzer/`, and a wrong prefix is
+    /// answered with "unknown request".
+    #[test]
+    fn each_command_asks_for_the_request_rust_analyzer_has() {
+        let asked: Vec<(&str, &str)> = COMMANDS.iter().map(|c| (c.id, c.method)).collect();
+        assert_eq!(
+            asked,
+            [
+                ("parent-module", "experimental/parentModule"),
+                ("open-cargo-toml", "experimental/openCargoToml"),
+                ("expand-macro", "rust-analyzer/expandMacro"),
+                ("reload-workspace", "rust-analyzer/reloadWorkspace"),
+            ]
+        );
     }
 
     #[test]
