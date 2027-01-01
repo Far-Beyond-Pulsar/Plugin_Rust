@@ -1,0 +1,3 @@
+name = "rust-analyzer"
+program = "rust-analyzer"
+env = { RUSTUP_AUTO_INSTALL = "0" }

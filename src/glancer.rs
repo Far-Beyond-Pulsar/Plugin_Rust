@@ -38,6 +38,7 @@ pub fn alternative() -> ServerAlternative {
             id: crate::server::ID,
             eager: true,
             installer: Some(&INSTALLER),
+            prepare_workspace: Some(crate::server::prepare_workspace),
             ..file.spec
         })),
     }

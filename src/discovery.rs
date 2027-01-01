@@ -1,153 +1,60 @@
-//! Locating (or installing) the rust-analyzer binary (the Rust plugin's): PATH, rustup, the
-//! engine deps directory and a GitHub release download. Entry point:
-//! `find_or_use_bundled_analyzer`, `install_rust_analyzer_to_deps`.
+//! Locating (or installing) the rust-analyzer binary (the Rust plugin's):
+//! `PULSAR_RUST_ANALYZER_PATH`, rustup, the `rust-analyzer.toml` search, the
+//! engine deps directory and a GitHub release download. Entry points:
+//! `find_analyzer`, `install_rust_analyzer_to_deps`.
 use anyhow::{anyhow, Result};
+use pulsar_language::spec::{LocateContext, ServerCommand};
 use std::collections::HashSet;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Validate that a path is a safe location for a rust-analyzer binary.
-/// Returns true if the path is in a trusted directory or has an expected filename.
-// Real machine: locates and installs the rust-analyzer binary (PATH, ~/.cargo/bin, the engine's deps dir), outside any project.
-#[expect(clippy::disallowed_methods)]
-pub(super) fn is_safe_analyzer_path(path: &PathBuf) -> bool {
-    // Must be a file, not a directory.
-    if !path.is_file() {
-        return false;
-    }
-    // Filename must match expected names for rust-analyzer.
-    let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    if file_name != "rust-analyzer" && file_name != "rust-analyzer.exe" {
-        tracing::warn!(
-            "Custom rust-analyzer path has unexpected filename '{}' — expected 'rust-analyzer'",
-            file_name
-        );
-        return false;
-    }
-    // Check that the parent directory is a trusted location.
-    if let Some(parent) = path.parent() {
-        let parent_str = parent.to_string_lossy().to_lowercase();
-        // Allow: ~/.cargo/bin, /usr/bin, /usr/local/bin, or PATH entries.
-        if parent_str.contains(".cargo\\bin") || parent_str.contains(".cargo/bin") {
-            return true;
+fn pick_analyzer(found: Option<PathBuf>, deps: &Path) -> Option<PathBuf> {
+    if let Some(path) = found {
+        if verify_rust_analyzer_executable(&path).is_ok() {
+            return Some(path);
         }
-        if parent_str == "/usr/bin" || parent_str == "/usr/local/bin" {
-            return true;
-        }
-        // Resolve the full path via PATH lookup and check against PATH entries.
-        if let Ok(paths) = std::env::var("PATH") {
-            for p in std::env::split_paths(&paths) {
-                let canonical = std::fs::canonicalize(path).ok();
-                let p_canonical = std::fs::canonicalize(p.join(file_name)).ok();
-                if canonical.is_some() && canonical == p_canonical {
-                    return true;
-                }
-            }
-        }
-        // Not in a known-safe directory — warn but still allow (user configured it).
-        tracing::warn!(
-            "rust-analyzer path '{:?}' is not in a standard location (not in PATH or ~/.cargo/bin)",
-            path
-        );
     }
-    true // Allow by default (user explicitly set this path)
+    verify_rust_analyzer_executable(deps)
+        .is_ok()
+        .then(|| deps.to_path_buf())
 }
 
-/// Find rust-analyzer in PATH or use bundled version
-pub(super) fn find_or_use_bundled_analyzer() -> PathBuf {
+/// Find a rust-analyzer that runs: the env override, rustup, the server file
+/// search, or the engine deps copy.
+pub(super) fn find_analyzer(ctx: &LocateContext) -> Option<ServerCommand> {
+    let file = pulsar_language::server_file!("../rust-analyzer.toml");
+    let command = |path: PathBuf| {
+        (file.spec.find)(&LocateContext::new(ctx.project_root, Some(path), &|_| {}))
+    };
     if let Some(custom_path) = std::env::var_os("PULSAR_RUST_ANALYZER_PATH") {
         let custom_path = PathBuf::from(custom_path);
-        if verify_rust_analyzer_executable(&custom_path).is_ok()
-            && is_safe_analyzer_path(&custom_path)
-        {
+        if verify_rust_analyzer_executable(&custom_path).is_ok() {
             tracing::debug!("✓ Using rust-analyzer from PULSAR_RUST_ANALYZER_PATH");
-            return custom_path;
+            return command(custom_path);
         }
         tracing::warn!(
             "⚠️  PULSAR_RUST_ANALYZER_PATH is set but invalid: {:?}",
             custom_path
         );
     }
-
-    // First, try using rustup to get the component path (handles rustup proxies)
     if let Some(rustup_path) = find_rust_analyzer_via_rustup() {
-        return rustup_path;
+        return command(rustup_path);
     }
-
-    // Try command-based discovery in PATH.
-    for candidate in command_name_candidates() {
-        let candidate_path = PathBuf::from(candidate);
-        if let Ok(version) = verify_rust_analyzer_executable(&candidate_path) {
-            tracing::debug!("✓ Found system rust-analyzer via command: {}", candidate);
-            tracing::debug!("   Version: {}", version);
-            return candidate_path;
-        }
-    }
-
-    // Check common absolute locations used when apps are launched outside shell PATH.
-    for candidate in absolute_rust_analyzer_candidates() {
-        if let Ok(version) = verify_rust_analyzer_executable(&candidate) {
-            tracing::debug!("✓ Found rust-analyzer at: {:?}", candidate);
-            tracing::debug!("   Version: {}", version);
-            return candidate;
-        }
-    }
-
-    // Check engine deps directory.
-    let deps_path = get_engine_deps_analyzer_path();
-    if let Ok(version) = verify_rust_analyzer_executable(&deps_path) {
-        tracing::debug!("✓ Found rust-analyzer in engine deps: {:?}", deps_path);
-        tracing::debug!("   Version: {}", version);
-        return deps_path;
-    }
-
-    // Fallback command (may be installed later in runtime).
-    tracing::debug!("⚠️  rust-analyzer not found in standard locations");
-    tracing::debug!("   Will attempt to use rust-analyzer from PATH at runtime");
-    PathBuf::from("rust-analyzer")
-}
-
-pub(super) fn command_name_candidates() -> Vec<&'static str> {
-    if cfg!(windows) {
-        vec!["rust-analyzer.exe", "rust-analyzer"]
+    let generic = (file.spec.find)(ctx);
+    let deps = get_engine_deps_analyzer_path();
+    let chosen = pick_analyzer(
+        generic.as_ref().map(|command| command.program.clone()),
+        &deps,
+    )?;
+    if generic
+        .as_ref()
+        .is_some_and(|command| command.program == chosen)
+    {
+        generic
     } else {
-        vec!["rust-analyzer"]
+        command(chosen)
     }
-}
-
-pub(super) fn absolute_rust_analyzer_candidates() -> Vec<PathBuf> {
-    let exe_name = if cfg!(windows) {
-        "rust-analyzer.exe"
-    } else {
-        "rust-analyzer"
-    };
-
-    let mut candidates = Vec::new();
-
-    if let Ok(cargo_home) = std::env::var("CARGO_HOME") {
-        candidates.push(PathBuf::from(cargo_home).join("bin").join(exe_name));
-    }
-
-    if let Ok(home) = std::env::var("HOME") {
-        candidates.push(
-            PathBuf::from(home)
-                .join(".cargo")
-                .join("bin")
-                .join(exe_name),
-        );
-    }
-
-    if let Ok(user_profile) = std::env::var("USERPROFILE") {
-        candidates.push(
-            PathBuf::from(user_profile)
-                .join(".cargo")
-                .join("bin")
-                .join(exe_name),
-        );
-    }
-
-    candidates
 }
 
 pub(super) fn rustup_candidates() -> Vec<PathBuf> {
@@ -204,7 +111,7 @@ pub(super) fn looks_like_missing_rustup_component(message: &str) -> bool {
         || msg.contains("did you mean 'rustup component add rust-analyzer'")
 }
 
-pub(super) fn verify_rust_analyzer_executable(path: &PathBuf) -> Result<String> {
+pub(super) fn verify_rust_analyzer_executable(path: &Path) -> Result<String> {
     verify_rust_analyzer_executable_in(path, None)
 }
 
@@ -222,7 +129,7 @@ pub(super) const NO_AUTO_INSTALL: (&str, &str) = ("RUSTUP_AUTO_INSTALL", "0");
 /// [`verify_rust_analyzer_executable`] run from `folder`, whose toolchain
 /// rustup's proxy then picks.
 pub(super) fn verify_rust_analyzer_executable_in(
-    path: &PathBuf,
+    path: &Path,
     folder: Option<&std::path::Path>,
 ) -> Result<String> {
     let mut command = without_downloads(path);
@@ -566,6 +473,23 @@ pub(super) fn download_rust_analyzer_binary() -> Result<PathBuf> {
 #[cfg(test)]
 mod download_tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failing_stand_in_falls_through_to_the_deps_copy() {
+        use engine_fs::FsProvider as _;
+        let folder = tempfile::tempdir().unwrap();
+        let disk = engine_fs::LocalFsProvider::new();
+        let stand_in = folder.path().join("cargo-bin/rust-analyzer");
+        disk.create_dir_all(stand_in.parent().unwrap()).unwrap();
+        disk.create_executable_file(&stand_in, b"#!/bin/sh\nexit 1\n")
+            .unwrap();
+        let deps = folder.path().join("deps/rust-analyzer");
+        disk.create_dir_all(deps.parent().unwrap()).unwrap();
+        disk.create_executable_file(&deps, b"#!/bin/sh\necho rust-analyzer 1\n")
+            .unwrap();
+        assert_eq!(pick_analyzer(Some(stand_in), &deps), Some(deps));
+    }
 
     #[test]
     fn every_platform_asset_has_a_pinned_sha256_on_the_pinned_tag() {

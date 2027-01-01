@@ -6,10 +6,8 @@
 //! configure rust-analyzer (`Cargo.toml`, `rust-project.json`) and the
 //! rust-analyzer [`SPEC`]: how to find or install the binary
 //! (`discovery.rs`), its initialization options, the `serverStatus`
-//! notification that says it is ready, the progress wording for cargo and
-//! rustc, the quick fixes it ships inside diagnostics, and the requests only it
-//! understands (Go to Parent Module, Open Cargo.toml, Expand Macro, Reload
-//! Workspace).
+//! notification that says it is ready, and the requests only it understands
+//! (Go to Parent Module, Open Cargo.toml, Expand Macro, Reload Workspace).
 //!
 //! It also registers rust-glancer (`glancer.rs`) as a
 //! [`ServerAlternative`](pulsar_language::ServerAlternative): an experimental
@@ -29,6 +27,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 
 mod discovery;
 mod glancer;
+mod messages;
 mod native;
 mod server;
 mod settings;
