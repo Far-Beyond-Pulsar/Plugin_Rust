@@ -7,10 +7,25 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{anyhow, Result};
+use pulsar_language::config_schema::ServerConfigSchema;
 use pulsar_language::spec::{InstallContext, LanguageServerSpec, LocateError, ServerInstaller};
 use pulsar_language::ServerAlternative;
 
 use crate::discovery;
+
+/// rust-glancer's VS Code settings schema, with the TOML's starting options as defaults.
+pub fn settings_schema() -> ServerConfigSchema {
+    let file = pulsar_language::server_file!("../rust-glancer.toml");
+    let starting = file.initialization_options();
+    ServerConfigSchema {
+        origin: pulsar_plugins::origin!(),
+        server: crate::server::ID,
+        schema: include_str!("../rust-glancer-settings.schema.json"),
+        section: "rust-glancer",
+        starting,
+        alternative: Some(file.name),
+    }
+}
 
 pub fn alternative() -> ServerAlternative {
     let file = pulsar_language::server_file!("../rust-glancer.toml");
@@ -56,7 +71,7 @@ fn runs(path: &Path) -> bool {
 
 /// The release the managed install downloads. Bump it with the digests
 /// (`gh api repos/rust-glancer/rust-glancer/releases/tags/<tag>
-/// --jq '.assets[] | "\(.name) \(.digest)"'`).
+/// --jq '.assets[] | "\(.name) \(.digest)"'`) and `rust-glancer-settings.schema.json`.
 const RELEASE_TAG: &str = "v0.5.0";
 
 /// `(target, sha256)` of every platform the release has an archive for.
@@ -170,10 +185,57 @@ fn install(ctx: &InstallContext) -> Result<(), LocateError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pulsar_config::ConfigValue;
 
     #[test]
     fn it_loads_the_toml_and_keeps_rust_analyzers_id() {
         assert_eq!(alternative().spec.id, crate::server::ID);
+    }
+
+    #[test]
+    fn its_seven_settings_and_starting_values_show() {
+        let (_guard, cfg) = crate::test_settings::configured();
+        let owner = pulsar_settings::plugin::owner_of(pulsar_plugins::origin!(), crate::server::ID);
+        let settings = cfg.list_settings("plugin", &owner).expect("server group");
+        let by_key: std::collections::HashMap<_, _> = settings
+            .into_iter()
+            .map(|setting| (setting.key.clone(), setting))
+            .collect();
+        let keys: Vec<_> = by_key
+            .keys()
+            .filter(|key| key.starts_with("rust-glancer_options."))
+            .collect();
+        assert_eq!(keys.len(), 7, "{keys:?}");
+        let expected = [
+            (
+                "rust-glancer_options.inlayHints.maxLength",
+                ConfigValue::Int(25),
+            ),
+            (
+                "rust-glancer_options.cargo.allFeatures",
+                ConfigValue::Bool(true),
+            ),
+            (
+                "rust-glancer_options.cargo.noDefaultFeatures",
+                ConfigValue::Bool(false),
+            ),
+            ("rust-glancer_options.cfg.test", ConfigValue::Bool(true)),
+            (
+                "rust-glancer_options.diagnostics.onStartup",
+                ConfigValue::Bool(true),
+            ),
+            (
+                "rust-glancer_options.diagnostics.onSave",
+                ConfigValue::Bool(true),
+            ),
+            (
+                "rust-glancer_options.diagnostics.command",
+                ConfigValue::String("clippy".into()),
+            ),
+        ];
+        for (key, default) in expected {
+            assert_eq!(by_key[key].default_value, default, "{key}");
+        }
     }
 
     #[test]
