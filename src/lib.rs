@@ -27,6 +27,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 
 mod discovery;
 mod glancer;
+mod messages;
 mod native;
 mod server;
 mod settings;
