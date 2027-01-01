@@ -177,13 +177,9 @@ mod tests {
                 "procMacro": { "enable": true },
                 "completion": {
                     "autoimport": { "enable": true },
-                    "autoself": { "enable": true },
-                    "callable": { "snippets": "add_parentheses" },
-                    "limit": null
+                    "callable": { "snippets": "add_parentheses" }
                 },
                 "inlayHints": {
-                    "enable": true,
-                    "renderColons": true,
                     "typeHints": { "enable": true },
                     "parameterHints": { "enable": true },
                     "chainingHints": { "enable": true }

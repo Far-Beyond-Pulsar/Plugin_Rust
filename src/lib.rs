@@ -86,6 +86,7 @@ pub fn build(p: &mut pulsar_plugins::PluginBuilder) {
     // The experimental server that can run in rust-analyzer's place.
     p.add(glancer::alternative());
     p.add(glancer::settings_schema());
+    p.add(server::settings_schema());
     p.add(pulsar_settings::plugin::SettingsMove {
         origin: p.origin(),
         id: ID,

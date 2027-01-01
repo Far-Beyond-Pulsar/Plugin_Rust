@@ -413,7 +413,8 @@ pub(super) fn install_rust_analyzer_via_rustup() -> Result<PathBuf> {
 /// each platform's asset in it, pinned here (#1941): the digest is not read
 /// from the same place as the file, so a replaced release asset is refused.
 /// Bump both together (`gh api repos/rust-lang/rust-analyzer/releases/tags/<tag>
-/// --jq '.assets[] | "\(.name) \(.digest)"'`).
+/// --jq '.assets[] | "\(.name) \(.digest)"'`). `rust-analyzer-settings.schema.json`
+/// is this release's `--print-config-schema`; bump it together too.
 pub(super) const RELEASE_TAG: &str = "2026-11-16";
 
 /// `(asset, sha256)` for every platform [`release_asset_name`] names.
