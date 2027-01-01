@@ -259,7 +259,7 @@ mod tests {
 
         let (_guard, cfg) = crate::test_settings::configured();
         let owner = pulsar_settings::plugin::owner_of(pulsar_plugins::origin!(), ID);
-        let settings = cfg.list_settings("plugin", &owner).expect("server group");
+        let settings = cfg.list_settings("editor", &owner).expect("server group");
         let keys: Vec<&str> = settings
             .iter()
             .filter_map(|setting| setting.key.strip_prefix("options."))
@@ -275,7 +275,7 @@ mod tests {
         let (_guard, cfg) = crate::test_settings::configured();
         let origin = pulsar_plugins::origin!();
         let owner = pulsar_settings::plugin::owner_of(origin, ID);
-        let handle = cfg.owner_handle("plugin", &owner).expect("server group");
+        let handle = cfg.owner_handle("editor", &owner).expect("server group");
         handle.set("options.diagnostics.enable", false).unwrap();
         let settings = ServerSettings::read(origin, ID);
         let mut ctx = context();

@@ -197,7 +197,7 @@ mod tests {
     fn its_seven_settings_and_starting_values_show() {
         let (_guard, cfg) = crate::test_settings::configured();
         let owner = pulsar_settings::plugin::owner_of(pulsar_plugins::origin!(), crate::server::ID);
-        let settings = cfg.list_settings("plugin", &owner).expect("server group");
+        let settings = cfg.list_settings("editor", &owner).expect("server group");
         let by_key: std::collections::HashMap<_, _> = settings
             .into_iter()
             .map(|setting| (setting.key.clone(), setting))
