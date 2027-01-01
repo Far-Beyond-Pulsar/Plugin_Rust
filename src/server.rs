@@ -7,18 +7,16 @@
 //! * its initialization options, from the person's settings (`settings.rs`);
 //! * `rust-analyzer/serverStatus` (`quiescent` is its "ready" signal) and the
 //!   progress wording for cargo and rustc;
-//! * the quick fixes it ships inside diagnostics;
 //! * the requests only it understands (`ServerCommandSpec`).
 
 use std::path::PathBuf;
 use std::time::Duration;
 
 use pulsar_language::config_schema::ServerConfigSchema;
-use pulsar_language::lsp_edits::{edits_in_workspace_edit, uri_to_path};
 use pulsar_language::spec::{
     section_of, CommandContext, CommandResult, LanguageServerSpec, LocateContext, LocateError,
-    ProgressEvent, ProgressKind, ProgressText, QuickFix, QuickFixEdit, ReadinessRule, RootStrategy,
-    ServerCommand, ServerCommandSpec, ServerContext, ServerHooks, ServerSignal,
+    ProgressEvent, ProgressKind, ProgressText, ReadinessRule, RootStrategy, ServerCommand,
+    ServerCommandSpec, ServerContext, ServerHooks, ServerSignal,
 };
 use serde_json::{json, Value};
 
@@ -79,7 +77,7 @@ pub static SPEC: LanguageServerSpec = LanguageServerSpec {
     hooks: ServerHooks {
         progress,
         notification,
-        quick_fixes,
+        ..ServerHooks::DEFAULT
     },
     readiness: ReadinessRule::Signal,
     // A large workspace's first index takes minutes; this only bounds a
@@ -258,76 +256,6 @@ fn notification(method: &str, params: &Value) -> Option<ServerSignal> {
             .map_or_else(|| format!("rust-analyzer reports {health}"), str::to_owned)
     });
     Some(ServerSignal::Status { ready, problem })
-}
-
-/// Code actions that arrive inside a diagnostic's `data.fixes`
-/// (`{ title, edit }`), a convention of rust-analyzer's.
-fn fixes_in_data(raw: &Value) -> Vec<QuickFix> {
-    raw.get("data")
-        .and_then(|data| data.get("fixes"))
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|fix| {
-            let title = fix.get("title")?.as_str()?.to_string();
-            let edits = edits_in_workspace_edit(fix.get("edit")?);
-            (!edits.is_empty()).then_some(QuickFix { title, edits })
-        })
-        .collect()
-}
-
-/// Quick fixes rust-analyzer ships inside a diagnostic: `data.fixes`, and
-/// "remove ..." hints in its related information.
-fn quick_fixes(raw: &Value, file_path: &str) -> Vec<QuickFix> {
-    let mut fixes = fixes_in_data(raw);
-    fixes.extend(removals_in_related_information(raw, file_path));
-    fixes
-}
-
-fn removals_in_related_information(raw: &Value, file_path: &str) -> Vec<QuickFix> {
-    let mut actions = Vec::new();
-    for info in raw
-        .get("relatedInformation")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        let Some(message) = info.get("message").and_then(Value::as_str) else {
-            continue;
-        };
-        if !message.to_lowercase().contains("remove") {
-            continue;
-        }
-        let Some(location) = info.get("location") else {
-            continue;
-        };
-        let Some(range) = location.get("range") else {
-            continue;
-        };
-        let (Some(start), Some(end)) = (range.get("start"), range.get("end")) else {
-            continue;
-        };
-        let number = |value: &Value, field: &str| {
-            value.get(field).and_then(Value::as_u64).unwrap_or(0) as usize + 1
-        };
-        let file = location
-            .get("uri")
-            .and_then(Value::as_str)
-            .map(|uri| uri_to_path(uri).to_string_lossy().into_owned())
-            .unwrap_or_else(|| file_path.to_string());
-        actions.push(QuickFix {
-            title: message.trim_end_matches('.').to_string(),
-            edits: vec![QuickFixEdit {
-                file_path: file,
-                start_line: number(start, "line"),
-                start_column: number(start, "character"),
-                end_line: number(end, "line"),
-                end_column: number(end, "character"),
-                new_text: String::new(),
-            }],
-        });
-    }
-    actions
 }
 
 fn position_params(context: &CommandContext) -> Value {
@@ -630,21 +558,6 @@ mod tests {
     }
 
     #[test]
-    fn fixes_inside_diagnostic_data_become_code_actions() {
-        let raw = json!({ "data": { "fixes": [{
-            "title": "Remove it",
-            "edit": { "changes": { "file:///p/a.rs": [{
-                "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 3 } },
-                "newText": ""
-            }]}}
-        }]}});
-        let fixes = fixes_in_data(&raw);
-        assert_eq!(fixes.len(), 1);
-        assert_eq!(fixes[0].title, "Remove it");
-        assert_eq!(quick_fixes(&raw, "/p/a.rs").len(), 1);
-    }
-
-    #[test]
     fn macro_expansions_carry_a_name_and_text() {
         let result = json!({ "name": "vec", "expansion": "<[_]>::into_vec(...)" });
         assert_eq!(
@@ -652,24 +565,5 @@ mod tests {
             Some(("vec".into(), "<[_]>::into_vec(...)".into()))
         );
         assert_eq!(macro_expansion(&Value::Null), None);
-    }
-
-    #[test]
-    fn related_information_removals_become_quick_fixes() {
-        let raw = json!({ "relatedInformation": [{
-            "message": "Remove the unused import.",
-            "location": { "uri": "file:///p/a.rs", "range": {
-                "start": { "line": 1, "character": 0 }, "end": { "line": 1, "character": 12 } } }
-        }]});
-        let actions = removals_in_related_information(&raw, "/p/a.rs");
-        assert_eq!(actions.len(), 1);
-        assert_eq!(actions[0].title, "Remove the unused import");
-        assert_eq!(
-            (
-                actions[0].edits[0].start_line,
-                actions[0].edits[0].end_column
-            ),
-            (2, 13)
-        );
     }
 }
