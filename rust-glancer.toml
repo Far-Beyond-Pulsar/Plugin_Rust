@@ -4,6 +4,9 @@ description = "uses less memory than rust-analyzer, but has no proc macro suppor
 program = "rust-glancer"
 args = ["lsp"]
 root_markers = ["Cargo.toml"]
+# It runs cargo in the project, which must not make rustup download a
+# toolchain the project pins.
+env = { RUSTUP_AUTO_INSTALL = "0" }
 
 [initialization_options]
 cfg = { test = true, atoms = [] }

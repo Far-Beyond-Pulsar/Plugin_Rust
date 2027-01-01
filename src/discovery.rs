@@ -205,7 +205,31 @@ pub(super) fn looks_like_missing_rustup_component(message: &str) -> bool {
 }
 
 pub(super) fn verify_rust_analyzer_executable(path: &PathBuf) -> Result<String> {
-    let output = Command::new(path)
+    verify_rust_analyzer_executable_in(path, None)
+}
+
+/// A command that never makes rustup download a toolchain: `path` may be
+/// rustup's proxy, which would first install the one a `rust-toolchain.toml`
+/// names.
+pub(super) fn without_downloads(path: &std::path::Path) -> Command {
+    let mut command = Command::new(path);
+    command.env(NO_AUTO_INSTALL.0, NO_AUTO_INSTALL.1);
+    command
+}
+
+pub(super) const NO_AUTO_INSTALL: (&str, &str) = ("RUSTUP_AUTO_INSTALL", "0");
+
+/// [`verify_rust_analyzer_executable`] run from `folder`, whose toolchain
+/// rustup's proxy then picks.
+pub(super) fn verify_rust_analyzer_executable_in(
+    path: &PathBuf,
+    folder: Option<&std::path::Path>,
+) -> Result<String> {
+    let mut command = without_downloads(path);
+    if let Some(folder) = folder {
+        command.current_dir(folder);
+    }
+    let output = command
         .arg("--version")
         .output()
         .map_err(|e| anyhow!("failed to execute {:?}: {}", path, e))?;
@@ -246,7 +270,7 @@ pub(super) fn verify_rust_analyzer_executable(path: &PathBuf) -> Result<String> 
 /// Try to find rust-analyzer via rustup (handles rustup proxy wrappers)
 pub(super) fn find_rust_analyzer_via_rustup() -> Option<PathBuf> {
     for rustup_cmd in rustup_candidates() {
-        if let Ok(output) = Command::new(&rustup_cmd)
+        if let Ok(output) = without_downloads(&rustup_cmd)
             .args(["which", "rust-analyzer"])
             .output()
         {

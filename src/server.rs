@@ -10,6 +10,7 @@
 //! * the quick fixes it ships inside diagnostics;
 //! * the requests only it understands (`ServerCommandSpec`).
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use pulsar_language::lsp_edits::{edits_in_workspace_edit, uri_to_path};
@@ -68,18 +69,34 @@ fn prepare_workspace(context: &ServerContext) -> Result<(), String> {
     Ok(())
 }
 
+/// How `program` is started as the server: rustup, which the server's own
+/// cargo goes through, downloads nothing for it.
+fn command(program: impl Into<PathBuf>) -> ServerCommand {
+    let mut command = ServerCommand::new(program);
+    let (name, value) = discovery::NO_AUTO_INSTALL;
+    command.env.push((name.into(), value.into()));
+    command
+}
+
+/// The configured path as it runs for this project: as rustup's proxy it uses
+/// the toolchain the project pins.
+fn check_configured(ctx: &LocateContext, path: &PathBuf) -> anyhow::Result<String> {
+    let folder = Some(ctx.project_root).filter(|folder| engine_fs::virtual_fs::is_dir(folder));
+    discovery::verify_rust_analyzer_executable_in(path, folder)
+}
+
 /// The executable if it is there and runs: the configured path (never
 /// replaced by another binary), else what discovery finds. Installs nothing.
 fn find(ctx: &LocateContext) -> Option<ServerCommand> {
     if let Some(path) = &ctx.configured_path {
-        return discovery::verify_rust_analyzer_executable(path)
+        return check_configured(ctx, path)
             .ok()
-            .map(|_| ServerCommand::new(path.clone()));
+            .map(|_| command(path.clone()));
     }
     let found = discovery::find_or_use_bundled_analyzer();
     discovery::verify_rust_analyzer_executable(&found)
         .ok()
-        .map(|_| ServerCommand::new(found))
+        .map(|_| command(found))
 }
 
 fn locate(ctx: &LocateContext) -> Result<ServerCommand, LocateError> {
@@ -88,15 +105,15 @@ fn locate(ctx: &LocateContext) -> Result<ServerCommand, LocateError> {
         return Ok(command);
     }
     if let Some(path) = &ctx.configured_path {
+        let why = check_configured(ctx, path).err();
         return Err(LocateError::new(format!(
-            "the configured rust-analyzer path {} does not work",
-            path.display()
+            "the configured rust-analyzer path {} does not work{}",
+            path.display(),
+            why.map(|why| format!(": {why}")).unwrap_or_default()
         )));
     }
     ctx.report("Installing rust-analyzer...");
-    Ok(ServerCommand::new(
-        discovery::install_rust_analyzer_to_deps()?,
-    ))
+    Ok(command(discovery::install_rust_analyzer_to_deps()?))
 }
 
 fn initialization_options(_: &ServerContext) -> Value {
@@ -377,6 +394,37 @@ mod tests {
     /// The names rust-analyzer answers to (its `lsp::ext`): three of the four
     /// are under `experimental/` or `rust-analyzer/`, and a wrong prefix is
     /// answered with "unknown request".
+    /// A stand-in for rustup's proxy: it answers only when told to download
+    /// nothing, and only for a project whose toolchain "is installed".
+    #[cfg(unix)]
+    #[test]
+    fn a_configured_proxy_is_asked_about_the_project_and_downloads_nothing() {
+        use engine_fs::FsProvider as _;
+        let folder = tempfile::tempdir().unwrap();
+        let disk = engine_fs::LocalFsProvider::new();
+        let proxy = folder.path().join("rust-analyzer");
+        disk.create_executable_file(
+            &proxy,
+            b"#!/bin/sh\n[ \"$RUSTUP_AUTO_INSTALL\" = 0 ] || exit 9\n\
+              [ -f pinned ] && { echo \"error: toolchain 'x' is not installed\" >&2; exit 1; }\n\
+              echo rust-analyzer 1\n",
+        )
+        .unwrap();
+        let project = folder.path().join("project");
+        disk.create_dir_all(&project).unwrap();
+        let progress = |_: &str| {};
+        let ask = || LocateContext::new(&project, Some(proxy.clone()), &progress);
+
+        let started = find(&ask()).expect("the proxy answers");
+        assert_eq!(started.env, [("RUSTUP_AUTO_INSTALL".into(), "0".into())]);
+
+        disk.create_executable_file(&project.join("pinned"), b"")
+            .unwrap();
+        assert!(find(&ask()).is_none());
+        let error = locate(&ask()).expect_err("no server").to_string();
+        assert!(error.contains("toolchain 'x' is not installed"), "{error}");
+    }
+
     #[test]
     fn each_command_asks_for_the_request_rust_analyzer_has() {
         let asked: Vec<(&str, &str)> = COMMANDS.iter().map(|c| (c.id, c.method)).collect();
