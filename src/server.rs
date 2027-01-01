@@ -89,7 +89,7 @@ pub static SPEC: LanguageServerSpec = LanguageServerSpec {
 
 /// A project's Rust is a crate the engine generates, so until it has been
 /// generated (the first Play) there is nothing for the server to load.
-fn prepare_workspace(context: &ServerContext) -> Result<(), String> {
+pub(crate) fn prepare_workspace(context: &ServerContext) -> Result<(), String> {
     let project = &context.project_root;
     if !engine_fs::virtual_fs::is_file(&project.join(pulsar_plugins::PROJECT_FILE))
         || !pulsar_project::has_code(project)
