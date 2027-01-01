@@ -114,7 +114,7 @@ fn command(program: impl Into<PathBuf>) -> ServerCommand {
 
 /// The configured path as it runs for this project: as rustup's proxy it uses
 /// the toolchain the project pins.
-fn check_configured(ctx: &LocateContext, path: &PathBuf) -> anyhow::Result<String> {
+fn check_configured(ctx: &LocateContext, path: &std::path::Path) -> anyhow::Result<String> {
     let folder = Some(ctx.project_root).filter(|folder| engine_fs::virtual_fs::is_dir(folder));
     discovery::verify_rust_analyzer_executable_in(path, folder)
 }
@@ -127,10 +127,7 @@ fn find(ctx: &LocateContext) -> Option<ServerCommand> {
             .ok()
             .map(|_| command(path.clone()));
     }
-    let found = discovery::find_or_use_bundled_analyzer();
-    discovery::verify_rust_analyzer_executable(&found)
-        .ok()
-        .map(|_| command(found))
+    discovery::find_analyzer(ctx)
 }
 
 fn locate(ctx: &LocateContext) -> Result<ServerCommand, LocateError> {
