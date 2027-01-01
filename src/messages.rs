@@ -23,7 +23,10 @@ pub(crate) fn notification(method: &str, params: &Value) -> Option<ServerSignal>
 }
 
 pub(crate) fn client_capabilities() -> Value {
-    json!({ "experimental": { "serverStatusNotification": true } })
+    json!({
+        "experimental": { "serverStatusNotification": true },
+        "workspace": { "didChangeWatchedFiles": { "dynamicRegistration": false } }
+    })
 }
 
 fn position_params(context: &CommandContext) -> Value {
@@ -146,6 +149,14 @@ mod tests {
         assert_eq!(
             client_capabilities()["experimental"]["serverStatusNotification"],
             true
+        );
+    }
+
+    #[test]
+    fn rust_analyzer_keeps_watching_files_itself() {
+        assert_eq!(
+            client_capabilities()["workspace"]["didChangeWatchedFiles"]["dynamicRegistration"],
+            false
         );
     }
 
