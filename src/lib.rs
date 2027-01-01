@@ -85,11 +85,37 @@ pub fn build(p: &mut pulsar_plugins::PluginBuilder) {
     });
     // The experimental server that can run in rust-analyzer's place.
     p.add(glancer::alternative());
+    p.add(glancer::settings_schema());
+    p.add(server::settings_schema());
     p.add(pulsar_settings::plugin::SettingsMove {
         origin: p.origin(),
         id: ID,
         from: "engine.pulsar_lsp/rust-analyzer",
     });
+}
+
+#[cfg(test)]
+pub(crate) mod test_settings {
+    use std::sync::{Mutex, MutexGuard, OnceLock};
+
+    use pulsar_config::ConfigManager;
+
+    static LOCK: Mutex<()> = Mutex::new(());
+    static CFG: OnceLock<&'static ConfigManager> = OnceLock::new();
+
+    pub(crate) fn configured() -> (MutexGuard<'static, ()>, &'static ConfigManager) {
+        let guard = LOCK.lock().unwrap();
+        let cfg = *CFG.get_or_init(|| {
+            let mut builder = pulsar_plugins::PluginBuilder::new(pulsar_plugins::origin!());
+            crate::build(&mut builder);
+            pulsar_plugins::import_library(builder);
+            let cfg: &'static ConfigManager = Box::leak(Box::new(ConfigManager::new()));
+            pulsar_settings::register_all_settings(cfg);
+            pulsar_settings::plugin::sync(cfg);
+            cfg
+        });
+        (guard, cfg)
+    }
 }
 
 #[cfg(test)]

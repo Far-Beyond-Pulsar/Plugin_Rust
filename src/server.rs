@@ -13,6 +13,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use pulsar_language::config_schema::ServerConfigSchema;
 use pulsar_language::lsp_edits::{edits_in_workspace_edit, uri_to_path};
 use pulsar_language::spec::{
     section_of, CommandContext, CommandResult, LanguageServerSpec, LocateContext, LocateError,
@@ -26,6 +27,43 @@ use crate::settings::{self, RustSettings};
 
 /// The spec's id: status, log, settings and diagnostics name it.
 pub const ID: &str = "rust-analyzer";
+
+/// Settings Pulsar writes itself (the seven editor settings in `settings.rs`).
+const PULSAR_OWNED: &[&str] = &[
+    "checkOnSave",
+    "check.command",
+    "cargo.buildScripts.enable",
+    "procMacro.enable",
+    "completion.autoimport.enable",
+    "completion.callable.snippets",
+    "inlayHints.typeHints.enable",
+    "inlayHints.parameterHints.enable",
+    "inlayHints.chainingHints.enable",
+];
+
+/// rust-analyzer's schema without the settings Pulsar sets itself.
+pub(crate) fn settings_schema() -> ServerConfigSchema {
+    let mut sections: Value =
+        serde_json::from_str(include_str!("../rust-analyzer-settings.schema.json"))
+            .expect("rust-analyzer settings schema");
+    for section in sections.as_array_mut().into_iter().flatten() {
+        if let Some(properties) = section.get_mut("properties").and_then(Value::as_object_mut) {
+            properties.retain(|key, _| {
+                key.strip_prefix("rust-analyzer.")
+                    .is_none_or(|name| !PULSAR_OWNED.contains(&name))
+            });
+        }
+    }
+    let schema = Box::leak(sections.to_string().into_boxed_str());
+    ServerConfigSchema {
+        origin: pulsar_plugins::origin!(),
+        server: ID,
+        schema,
+        section: "rust-analyzer",
+        starting: options_for(&RustSettings::default()),
+        alternative: None,
+    }
+}
 
 pub static SPEC: LanguageServerSpec = LanguageServerSpec {
     id: ID,
@@ -139,15 +177,11 @@ pub(crate) fn options_for(settings: &RustSettings) -> Value {
         "procMacro": { "enable": settings.proc_macros },
         "completion": {
             "autoimport": { "enable": settings.auto_import },
-            "autoself": { "enable": true },
             // Parentheses only: the editor cannot step between argument
             // placeholders, and signature help shows the parameters.
-            "callable": { "snippets": "add_parentheses" },
-            "limit": null
+            "callable": { "snippets": "add_parentheses" }
         },
         "inlayHints": {
-            "enable": hints,
-            "renderColons": true,
             "typeHints": { "enable": hints },
             "parameterHints": { "enable": hints },
             "chainingHints": { "enable": hints }
@@ -497,6 +531,54 @@ mod tests {
             })
         );
         assert_eq!(notification("other", &json!({ "quiescent": true })), None);
+    }
+
+    #[test]
+    fn the_owned_list_is_in_the_schema_and_absent_from_the_page() {
+        let raw: Value =
+            serde_json::from_str(include_str!("../rust-analyzer-settings.schema.json")).unwrap();
+        let names: Vec<&str> = raw
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|part| part["properties"].as_object().unwrap().keys())
+            .map(String::as_str)
+            .collect();
+        for name in PULSAR_OWNED {
+            let key = format!("rust-analyzer.{name}");
+            assert!(
+                names.contains(&key.as_str()),
+                "{name} is missing from the schema"
+            );
+        }
+
+        let (_guard, cfg) = crate::test_settings::configured();
+        let owner = pulsar_settings::plugin::owner_of(pulsar_plugins::origin!(), ID);
+        let settings = cfg.list_settings("plugin", &owner).expect("server group");
+        let keys: Vec<&str> = settings
+            .iter()
+            .filter_map(|setting| setting.key.strip_prefix("options."))
+            .collect();
+        assert_eq!(keys.len(), 127, "{keys:?}");
+        for name in PULSAR_OWNED {
+            assert!(!keys.contains(name), "{name} appears twice");
+        }
+    }
+
+    #[test]
+    fn a_changed_page_setting_reaches_the_options_next_to_a_person_setting() {
+        let (_guard, cfg) = crate::test_settings::configured();
+        let origin = pulsar_plugins::origin!();
+        let owner = pulsar_settings::plugin::owner_of(origin, ID);
+        let handle = cfg.owner_handle("plugin", &owner).expect("server group");
+        handle.set("options.diagnostics.enable", false).unwrap();
+        let settings = ServerSettings::read(origin, ID);
+        let mut ctx = context();
+        ctx.settings = settings;
+        let options = SPEC.effective_initialization_options(&ctx);
+        assert_eq!(options["diagnostics"]["enable"], false);
+        assert_eq!(options["checkOnSave"], true);
+        handle.set("options.diagnostics.enable", true).unwrap();
     }
 
     #[test]
