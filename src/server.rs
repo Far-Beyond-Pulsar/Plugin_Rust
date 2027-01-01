@@ -5,8 +5,7 @@
 //! * discovery (`discovery.rs`): `PULSAR_RUST_ANALYZER_PATH`, `rustup`,
 //!   `~/.cargo/bin`, the engine deps directory, a GitHub release download;
 //! * its initialization options, from the person's settings (`settings.rs`);
-//! * `rust-analyzer/serverStatus` (`quiescent` is its "ready" signal) and the
-//!   progress wording for cargo and rustc;
+//! * `rust-analyzer/serverStatus` (`quiescent` is its "ready" signal);
 //! * the requests only it understands (`ServerCommandSpec`).
 
 use std::path::PathBuf;
@@ -15,8 +14,8 @@ use std::time::Duration;
 use pulsar_language::config_schema::ServerConfigSchema;
 use pulsar_language::spec::{
     section_of, CommandContext, CommandResult, LanguageServerSpec, LocateContext, LocateError,
-    ProgressEvent, ProgressKind, ProgressText, ReadinessRule, RootStrategy, ServerCommand,
-    ServerCommandSpec, ServerContext, ServerHooks, ServerSignal,
+    ReadinessRule, RootStrategy, ServerCommand, ServerCommandSpec, ServerContext, ServerHooks,
+    ServerSignal,
 };
 use serde_json::{json, Value};
 
@@ -75,7 +74,6 @@ pub static SPEC: LanguageServerSpec = LanguageServerSpec {
     configuration,
     client_capabilities,
     hooks: ServerHooks {
-        progress,
         notification,
         ..ServerHooks::DEFAULT
     },
@@ -202,44 +200,6 @@ fn client_capabilities() -> Value {
     json!({ "experimental": { "serverStatusNotification": true } })
 }
 
-/// cargo's and rustc's wording for what rust-analyzer is doing.
-fn progress(event: &ProgressEvent) -> Option<ProgressText> {
-    match event.kind {
-        ProgressKind::Begin => {
-            let title = event.title;
-            let text = if title.contains("Fetching") || title.contains("Loading") {
-                "Loading metadata...".to_string()
-            } else if title.contains("Indexing") || title.contains("Building") {
-                "Indexing crates...".to_string()
-            } else if title.is_empty() {
-                "Processing".to_string()
-            } else {
-                title.to_string()
-            };
-            Some(ProgressText {
-                text,
-                fraction: Some(0.0),
-            })
-        }
-        ProgressKind::Report => {
-            let message = event.message.unwrap_or("");
-            let percentage = event.percentage.unwrap_or(0);
-            let text = if message.is_empty() {
-                format!("{percentage}%")
-            } else if message.contains('/') {
-                format!("Analyzing ({message})...")
-            } else {
-                message.to_string()
-            };
-            Some(ProgressText {
-                text,
-                fraction: Some(percentage.min(100) as f32 / 100.0),
-            })
-        }
-        ProgressKind::End => None,
-    }
-}
-
 /// `rust-analyzer/serverStatus`: `quiescent` means every background job is
 /// done, which is exactly its "ready"; a `health` other than `ok` means
 /// something (usually loading the workspace) failed, so completion is partial.
@@ -338,21 +298,6 @@ mod tests {
         }
     }
 
-    fn event<'a>(
-        kind: ProgressKind,
-        title: &'a str,
-        message: Option<&'a str>,
-        pct: Option<u32>,
-    ) -> ProgressEvent<'a> {
-        ProgressEvent {
-            token: "t",
-            kind,
-            title,
-            message,
-            percentage: pct,
-        }
-    }
-
     /// The names rust-analyzer answers to (its `lsp::ext`): three of the four
     /// are under `experimental/` or `rust-analyzer/`, and a wrong prefix is
     /// answered with "unknown request".
@@ -399,38 +344,6 @@ mod tests {
                 ("reload-workspace", "rust-analyzer/reloadWorkspace"),
             ]
         );
-    }
-
-    #[test]
-    fn cargo_and_rustc_titles_get_their_own_wording() {
-        assert_eq!(
-            progress(&event(ProgressKind::Begin, "Fetching", None, None))
-                .unwrap()
-                .text,
-            "Loading metadata..."
-        );
-        assert_eq!(
-            progress(&event(ProgressKind::Begin, "Indexing", None, None))
-                .unwrap()
-                .text,
-            "Indexing crates..."
-        );
-        assert_eq!(
-            progress(&event(ProgressKind::Begin, "cargo check", None, None))
-                .unwrap()
-                .text,
-            "cargo check"
-        );
-        let report = progress(&event(ProgressKind::Report, "", Some("3/10"), Some(30))).unwrap();
-        assert_eq!(report.text, "Analyzing (3/10)...");
-        assert_eq!(report.fraction, Some(0.3));
-        assert_eq!(
-            progress(&event(ProgressKind::Report, "", None, Some(7)))
-                .unwrap()
-                .text,
-            "7%"
-        );
-        assert!(progress(&event(ProgressKind::End, "", None, None)).is_none());
     }
 
     #[test]
