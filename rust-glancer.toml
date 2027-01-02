@@ -16,3 +16,16 @@ cargo = { allFeatures = true }
 [download]
 github = "rust-glancer/rust-glancer"
 asset = "rust-glancer-{target}.tar.gz"
+
+# The one release Pulsar downloads (#1941): the digests are written here, not
+# read from where the file comes from. Bump them together with the settings
+# schema, which is this release's.
+[download.pin]
+tag = "v0.5.0"
+
+[download.pin.sha256]
+"rust-glancer-x86_64-pc-windows-msvc.tar.gz" = "3a4dc83234f8cb792979df589c6efcb0eaa3ea91d4a9966ba01b0aad47bac8be"
+"rust-glancer-x86_64-unknown-linux-gnu.tar.gz" = "13d35164eb9a1be5a1352851b771adec8d95a6b2a6ea42ed561995387f27463b"
+"rust-glancer-aarch64-unknown-linux-gnu.tar.gz" = "4ea607a660dd04bf955bd26435e87bd4b6179f34493d16836303f3362d4c4d41"
+"rust-glancer-x86_64-apple-darwin.tar.gz" = "a36e37f209621d229a00f82692499f2cb03585205032d19b387785acdca81f4f"
+"rust-glancer-aarch64-apple-darwin.tar.gz" = "432bc5d778289d83f072dd3416581ea1f0fd509c98b829d107300e9d3f0c168b"
