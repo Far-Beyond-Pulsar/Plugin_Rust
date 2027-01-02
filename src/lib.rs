@@ -154,7 +154,7 @@ mod tests {
     #[test]
     fn every_registration_resolves_to_the_plugin() {
         let plugin = pulsar_plugins::installed()
-            .into_iter()
+            .iter()
             .find(|plugin| plugin.id == "pulsar.rust")
             .expect("the descriptor is installed by linking this crate");
         assert!(plugin.editor_only && plugin.enabled_by_default);
