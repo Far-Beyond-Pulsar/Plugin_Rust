@@ -3,7 +3,9 @@
 //! carries.
 //!
 //! * discovery (`discovery.rs`): `PULSAR_RUST_ANALYZER_PATH`, `rustup`,
-//!   `~/.cargo/bin`, the engine deps directory, a GitHub release download;
+//!   `~/.cargo/bin`, the downloaded version, the engine deps directory;
+//! * how it is installed, only when the person asks: from its GitHub releases
+//!   (`rust-analyzer.toml`) or with rustup;
 //! * its initialization options, from the person's settings (`settings.rs`);
 //! * `rust-analyzer/serverStatus` (`quiescent` is its "ready" signal);
 //! * the requests only it understands (`ServerCommandSpec`).
@@ -13,8 +15,8 @@ use std::time::Duration;
 
 use pulsar_language::config_schema::ServerConfigSchema;
 use pulsar_language::spec::{
-    section_of, LanguageServerSpec, LocateContext, LocateError, ReadinessRule, RootStrategy,
-    ServerCommand, ServerContext, ServerHooks,
+    section_of, InstallContext, LanguageServerSpec, LocateContext, LocateError, ReadinessRule,
+    RootStrategy, ServerCommand, ServerContext, ServerHooks, ServerInstaller,
 };
 use serde_json::{json, Value};
 
@@ -84,8 +86,30 @@ pub static SPEC: LanguageServerSpec = LanguageServerSpec {
     eager: true,
     commands: COMMANDS,
     prepare_workspace: Some(prepare_workspace),
-    installer: None,
+    installer: Some(&RUSTUP),
+    releases: Some(discovery::releases),
 };
+
+/// rustup chooses the version and the address, so this is an offer of its own,
+/// beside the download the host makes from the releases.
+static RUSTUP: ServerInstaller = ServerInstaller {
+    label: "Install with rustup",
+    describe: describe_rustup,
+    install: install_with_rustup,
+};
+
+fn describe_rustup() -> String {
+    "Runs `rustup component add rust-analyzer` for the active toolchain. rustup chooses the \
+     version and where it is downloaded from."
+        .to_string()
+}
+
+fn install_with_rustup(ctx: &InstallContext) -> Result<(), LocateError> {
+    ctx.report("Installing rust-analyzer with rustup...");
+    discovery::install_rust_analyzer_via_rustup()
+        .map(|_| ())
+        .map_err(LocateError::from)
+}
 
 /// A project's Rust is a crate the engine generates, so until it has been
 /// generated (the first Play) there is nothing for the server to load.
@@ -143,8 +167,10 @@ fn locate(ctx: &LocateContext) -> Result<ServerCommand, LocateError> {
             why.map(|why| format!(": {why}")).unwrap_or_default()
         )));
     }
-    ctx.report("Installing rust-analyzer...");
-    Ok(command(discovery::install_rust_analyzer_to_deps()?))
+    Err(LocateError::missing(
+        "rust-analyzer was not found. Download it or install it with rustup from the language \
+         server menu, or set its path in Settings.",
+    ))
 }
 
 fn initialization_options(_: &ServerContext) -> Value {
@@ -268,6 +294,17 @@ mod tests {
         for name in PULSAR_OWNED {
             assert!(!keys.contains(name), "{name} appears twice");
         }
+    }
+
+    #[test]
+    fn it_is_downloaded_or_installed_with_rustup_only_when_asked() {
+        let releases = SPEC.releases.expect("a [download] table")();
+        assert_eq!(releases.download.github, "rust-lang/rust-analyzer");
+        assert_eq!(
+            releases.download.asset_for["windows"],
+            "rust-analyzer-{target}.zip"
+        );
+        assert_eq!(SPEC.installer.map(|i| i.label), Some("Install with rustup"));
     }
 
     #[test]

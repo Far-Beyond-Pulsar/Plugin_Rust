@@ -12,3 +12,7 @@ env = { RUSTUP_AUTO_INSTALL = "0" }
 cfg = { test = true, atoms = [] }
 diagnostics = { onStartup = true, onSave = true, command = "clippy" }
 cargo = { allFeatures = true }
+
+[download]
+github = "rust-glancer/rust-glancer"
+asset = "rust-glancer-{target}.tar.gz"

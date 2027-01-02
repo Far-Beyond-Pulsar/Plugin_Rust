@@ -1,3 +1,13 @@
+# Where Pulsar downloads rust-analyzer from. Everything else about the server
+# is in `src/server.rs`.
 name = "rust-analyzer"
 program = "rust-analyzer"
+# Its `--version` check must not make rustup download a toolchain.
 env = { RUSTUP_AUTO_INSTALL = "0" }
+
+[download]
+github = "rust-lang/rust-analyzer"
+asset = "rust-analyzer-{target}.gz"
+
+[download.asset_for]
+windows = "rust-analyzer-{target}.zip"

@@ -17,7 +17,7 @@ Pulsar. The plugin comes with the engine and is on by default, so there is nothi
 "pulsar.rust" = false
 ```
 
-- rust-analyzer. The plugin uses the one you have, and downloads a copy into the engine's dependency folder if it finds none.
+- rust-analyzer. The plugin uses the one you have. If it finds none, the "LSP Servers" menu in the footer offers to download it or to install it with rustup. Nothing is downloaded until you choose.
 - A Rust toolchain to Build and Play. The editor checks for it and can install it through rustup.
 
 ## For developers
