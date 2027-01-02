@@ -3,6 +3,8 @@ name = "rust_plugin"
 license = "MPL-2.0"
 version = "0.1.1"
 edition = "2021"
+authors = ["Far Beyond Pulsar"]
+repository = "https://github.com/Far-Beyond-Pulsar/Plugin_Rust"
 publish = false
 description = "Rust as a source language (pulsar.rust): one Language registration (the .rs extension and rust-analyzer: discovery, initialization options, progress, quick fixes and the Rust-only requests). It has no editor; code editing is the code editor's job."
 
