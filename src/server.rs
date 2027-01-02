@@ -290,7 +290,7 @@ mod tests {
             .iter()
             .filter_map(|setting| setting.key.strip_prefix("options."))
             .collect();
-        assert_eq!(keys.len(), 127, "{keys:?}");
+        assert_eq!(keys.len(), 186, "{keys:?}");
         for name in PULSAR_OWNED {
             assert!(!keys.contains(name), "{name} appears twice");
         }

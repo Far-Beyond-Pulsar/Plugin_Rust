@@ -60,7 +60,7 @@ mod tests {
             .keys()
             .filter(|key| key.starts_with("rust-glancer_options."))
             .collect();
-        assert_eq!(keys.len(), 7, "{keys:?}");
+        assert_eq!(keys.len(), 15, "{keys:?}");
         let expected = [
             (
                 "rust-glancer_options.inlayHints.maxLength",
