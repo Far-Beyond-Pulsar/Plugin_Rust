@@ -6,7 +6,9 @@
 //! cargo test --release -p rust_plugin --test game_code -- --ignored --nocapture
 //! ```
 
-use std::path::{Path, PathBuf};
+#![expect(clippy::disallowed_methods)]
+
+use std::path::Path;
 use std::process::Command;
 
 use pulsar_project::{sync_with, EngineSdk, SyncOptions};
