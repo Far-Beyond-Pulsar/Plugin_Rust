@@ -1,3 +1,27 @@
+# Where Pulsar downloads rust-analyzer from. Everything else about the server
+# is in `src/server.rs`.
 name = "rust-analyzer"
 program = "rust-analyzer"
+# Its `--version` check must not make rustup download a toolchain.
 env = { RUSTUP_AUTO_INSTALL = "0" }
+
+[download]
+github = "rust-lang/rust-analyzer"
+asset = "rust-analyzer-{target}.gz"
+
+[download.asset_for]
+windows = "rust-analyzer-{target}.zip"
+
+# The one release Pulsar downloads (#1941): the digests are written here, not
+# read from where the file comes from. Bump them together with the settings
+# schema, which is this release's.
+[download.pin]
+tag = "2026-11-16"
+
+[download.pin.sha256]
+"rust-analyzer-x86_64-pc-windows-msvc.zip" = "dbf0c36ec54cf727d34cc40c9994fe71b7d52e3c28a3112c3deca1aba46fbc8f"
+"rust-analyzer-aarch64-pc-windows-msvc.zip" = "2e8fd876300eeee87afd6de18c79eb17bab425a9b755043c63d5023d58de37b7"
+"rust-analyzer-x86_64-unknown-linux-gnu.gz" = "4a08727a03094e5114db4438e4bd1d6182cc26eff37d6962115ea1ec1a491ca3"
+"rust-analyzer-aarch64-unknown-linux-gnu.gz" = "73d8b9b87384b3115a183a8a51db9f7c205ce4c89ea511f3c8c8fea863038a50"
+"rust-analyzer-x86_64-apple-darwin.gz" = "6901d956b4f2b091343eaf3570944098488f3ffec018987145285ed8253c07d2"
+"rust-analyzer-aarch64-apple-darwin.gz" = "608b7c7d6bec1fcd6c964578b1f8234888afe6d6c0e7915284f1e2fd36ef1343"
